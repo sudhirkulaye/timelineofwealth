@@ -30,6 +30,14 @@ import java.util.regex.Pattern;
  *    that read the Data Sheet directly go in as values, which fills the history columns Screener no longer
  *    provides (the 11th/12th quarter or year). Formulas of the new workbook are kept.
  *  - Formatting of empty cells is copied too, so custom pages keep their look.
+ *  - Cost history: a typed cost item is not carried into a column where the template already takes the costs from the
+ *    Data Sheet (the template leaves the other items blank there; a typed breakdown would count on top of Screener's
+ *    total, as TCS's employee costs did: EBITDA margin -46 %).
+ *  - A kept typed EPS that is 0 or more than 25 % off profit / shares of the new workbook (an EPS on the share basis
+ *    before a bonus / split, which the website ignores anyway) gives way to the template formula again.
+ *  - Bonus / split between the two downloads (Screener's adjusted shares of a common year changed): typed history
+ *    carried from the old workbook goes on the new basis - Share Price and EPS / TTM EPS divided by the factor,
+ *    Wt. Avg. Shares multiplied - so price x shares stays the market cap of that day.
  */
 public class ExcelCarryOver {
 
@@ -50,6 +58,11 @@ public class ExcelCarryOver {
 
     public int values, carried, formulas, styles;
     private final Map<Cell, CellValue> moved = new LinkedHashMap<>();
+    /** new cells whose template formula was replaced by a typed old value, with that formula, and the old cell */
+    private final Map<Cell, String> replaced = new LinkedHashMap<>();
+    private final Map<Cell, Cell> replacedFrom = new HashMap<>();
+    /** new cells that received a typed number from the old workbook */
+    private final Set<Cell> typedFromOld = new HashSet<>();
 
     public ExcelCarryOver(XSSFWorkbook oldWb, XSSFWorkbook newWb) {
         this.oldWb = oldWb;
@@ -73,6 +86,10 @@ public class ExcelCarryOver {
         }
         int fixed = fixErrors();
         if (fixed > 0) log.append(fixed).append(" moved formulas gave errors, kept as values; ");
+        String split = bonusSplit();
+        if (split != null) log.append(split).append("; ");
+        int eps = checkTypedEps();
+        if (eps > 0) log.append(eps).append(" typed EPS off profit/shares, template formula restored; ");
         for (String name : DROP_SHEETS) {
             int ix = newWb.getSheetIndex(name);
             if (ix >= 0) { newWb.removeSheetAt(ix); log.append("dropped ").append(name).append("; "); }
@@ -187,6 +204,7 @@ public class ExcelCarryOver {
         unshareFormulas(ns);
         Layout lo = layout(os, oldEv), ln = layout(ns, newEv);
         Map<Integer, Integer> rows = rowMap(lo, ln);
+        Set<String> noCost = costGuard(ns, ln);
         for (Map.Entry<Integer, Integer> e : rows.entrySet()) {
             Row or = os.getRow(e.getKey());
             if (or == null) continue;
@@ -211,6 +229,7 @@ public class ExcelCarryOver {
                 } else if (op != null && np != null && isBetweenPeriods(op, c)) {
                     continue;                                 // spacer column inside the period range
                 }
+                if (noCost.contains(nr + ":" + nc)) continue;   // cost item next to the Data Sheet costs
                 Cell nc_ = target.getCell(nc);
                 if (nc_ == null) nc_ = target.createCell(nc);
                 // reported periods: the template's formulas (Data Sheet links and calculations) win over values
@@ -266,10 +285,16 @@ public class ExcelCarryOver {
 
         if (ot == Cell.CELL_TYPE_NUMERIC || ot == Cell.CELL_TYPE_STRING || ot == Cell.CELL_TYPE_BOOLEAN) {
             if (newHasFormula) {
-                try { nc.setCellType(Cell.CELL_TYPE_BLANK); } catch (IllegalStateException arrayPart) { return; }
+                String template;
+                try {
+                    template = nc.getCellFormula();
+                    nc.setCellType(Cell.CELL_TYPE_BLANK);
+                } catch (IllegalStateException arrayPart) { return; }
+                replaced.put(nc, template);
+                replacedFrom.put(nc, oc);
             }
             switch (ot) {
-                case Cell.CELL_TYPE_NUMERIC: nc.setCellValue(oc.getNumericCellValue()); break;
+                case Cell.CELL_TYPE_NUMERIC: nc.setCellValue(oc.getNumericCellValue()); typedFromOld.add(nc); break;
                 case Cell.CELL_TYPE_STRING:  nc.setCellValue(oc.getRichStringCellValue().getString()); break;
                 default:                     nc.setCellValue(oc.getBooleanCellValue());
             }
@@ -292,7 +317,7 @@ public class ExcelCarryOver {
             }
             CellValue v = evaluate(oc);
             if (v != null) {
-                if (v.getCellType() == Cell.CELL_TYPE_NUMERIC) { nc.setCellValue(v.getNumberValue()); carried++; wrote = true; }
+                if (v.getCellType() == Cell.CELL_TYPE_NUMERIC) { nc.setCellValue(v.getNumberValue()); typedFromOld.add(nc); carried++; wrote = true; }
                 else if (v.getCellType() == Cell.CELL_TYPE_STRING && !v.getStringValue().isEmpty()) { nc.setCellValue(v.getStringValue()); carried++; wrote = true; }
             }
         }
@@ -351,6 +376,195 @@ public class ExcelCarryOver {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ------------------------------------------------------------------ guards
+
+    /**
+     * "row:col" of the cost-item cells (label in column D is a formula pointing at the item name) that the template
+     * leaves blank in a column where another cost item of the same block reads the Data Sheet.
+     */
+    private Set<String> costGuard(XSSFSheet ns, Layout ln) {
+        Set<String> out = new HashSet<>();
+        if (!ns.getSheetName().equals("HistoricalData")) return out;
+        Map<String, List<Integer>> items = new LinkedHashMap<>();
+        Set<String> ended = new HashSet<>();
+        for (int r = 0; r <= ln.last; r++) {
+            String b = ln.block.get(r);
+            if (b == null || !(b.startsWith("Annual Cost History") || b.startsWith("Quarterly Cost Hi"))) continue;
+            if (ended.contains(b)) continue;
+            if (text(ns.getRow(r), 2, newEv).equals("Total Cost")) { ended.add(b); continue; }
+            Row row = ns.getRow(r);
+            Cell d = row == null ? null : row.getCell(3);
+            if (d != null && d.getCellType() == Cell.CELL_TYPE_FORMULA) items.computeIfAbsent(b, k -> new ArrayList<>()).add(r);
+        }
+        for (List<Integer> rows : items.values()) {
+            Set<Integer> dsCols = new HashSet<>();
+            for (int r : rows)
+                for (Cell c : ns.getRow(r))
+                    if (c.getColumnIndex() >= 5 && c.getCellType() == Cell.CELL_TYPE_FORMULA && c.getCellFormula().contains("Data Sheet"))
+                        dsCols.add(c.getColumnIndex());
+            for (int r : rows)
+                for (int c : dsCols) {
+                    Cell x = ns.getRow(r).getCell(c);
+                    if (x == null || x.getCellType() == Cell.CELL_TYPE_BLANK) out.add(r + ":" + c);
+                }
+        }
+        return out;
+    }
+
+    /**
+     * Bonus / split between the two downloads: Screener's adjusted shares of a common year moved by the same factor.
+     * Typed history carried from the old workbook goes on the new basis (prices and EPS / factor, shares x factor).
+     */
+    private String bonusSplit() {
+        Map<String, Double> o = dsRow(oldWb, "PROFIT & LOSS", "Adjusted Equity Shares in Cr", oldEv),
+                n = dsRow(newWb, "PROFIT & LOSS", "Adjusted Equity Shares in Cr", newEv);
+        List<Double> ratios = new ArrayList<>();
+        for (Map.Entry<String, Double> e : n.entrySet()) {
+            Double ov = o.get(e.getKey());
+            if (ov != null && ov > 0 && e.getValue() != null && e.getValue() > 0) ratios.add(e.getValue() / ov);
+        }
+        if (ratios.isEmpty()) return null;
+        Collections.sort(ratios);
+        double f = ratios.get(ratios.size() / 2);
+        if (Math.abs(f - 1) <= 0.01 || f < 0.04 || f > 25) return null;
+        int k = 0;
+        for (Cell c : typedFromOld) {
+            if (c.getCellType() != Cell.CELL_TYPE_NUMERIC) continue;
+            String s = c.getSheet().getSheetName();
+            if (!s.equals("HistoricalData") && !s.equals("ModelBFSI")) continue;
+            String lab = rowLabel(c.getRow());
+            double v = c.getNumericCellValue();
+            if (lab.equals("Share Price") || lab.equals("EPS (Diluted)") || lab.equals("TTM EPS")) c.setCellValue(v / f);
+            else if (lab.equals("Wt. Avg. Shares")) c.setCellValue(v * f);
+            else continue;
+            k++;
+        }
+        return String.format("bonus/split factor %.4f: %d typed prices / EPS / shares put on the new share basis", f, k);
+    }
+
+    /**
+     * A kept typed EPS gets the template formula back when it is 0, more than 25 % off profit / shares of its column,
+     * or only a pasted copy of the old workbook's own profit / shares (old carry-overs pasted formula results).
+     */
+    private int checkTypedEps() {
+        FormulaEvaluator ev = newWb.getCreationHelper().createFormulaEvaluator();
+        int n = 0;
+        for (Map.Entry<Cell, String> e : replaced.entrySet()) {
+            Cell c = e.getKey();
+            if (c.getCellType() != Cell.CELL_TYPE_NUMERIC || !rowLabel(c.getRow()).equals("EPS (Diluted)")) continue;
+            Sheet s = c.getSheet();
+            Integer pr = rowAbove(s, c.getRowIndex(), "Total comprehensive income", "Consolidated Profit"), sr = rowAbove(s, c.getRowIndex(), "Wt. Avg. Shares");
+            if (pr == null || sr == null) continue;
+            Double p = numberOf(s.getRow(pr).getCell(c.getColumnIndex()), ev), sh = numberOf(s.getRow(sr).getCell(c.getColumnIndex()), ev);
+            if (p == null || sh == null || sh == 0) continue;
+            double typed = c.getNumericCellValue(), calc = p / sh;
+            boolean pasted = false;
+            Cell oc = replacedFrom.get(c);
+            if (oc != null) {
+                Sheet os = oc.getSheet();
+                Integer opr = rowAboveOld(os, oc.getRowIndex(), "Total comprehensive income", "Consolidated Profit"), osr = rowAboveOld(os, oc.getRowIndex(), "Wt. Avg. Shares");
+                Double op = opr == null ? null : numberOf(os.getRow(opr).getCell(oc.getColumnIndex()), oldEv);
+                Double osh = osr == null ? null : numberOf(os.getRow(osr).getCell(oc.getColumnIndex()), oldEv);
+                pasted = op != null && osh != null && osh != 0 && Math.abs(typed - op / osh) <= 0.005 * Math.max(1e-9, Math.abs(typed));
+            }
+            if (!pasted && typed != 0 && Math.abs(typed - calc) <= 0.25 * Math.abs(calc)) continue;
+            c.setCellType(Cell.CELL_TYPE_BLANK);
+            c.setCellFormula(e.getValue());
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * null when the new download is the same company and the same consolidated / standalone view as the old workbook
+     * (Sales of the common quarters and years within 2 % for at least 70 % of them) and not older than it, else why not.
+     */
+    public static String sameCompany(XSSFWorkbook oldWb, XSSFWorkbook newWb) {
+        FormulaEvaluator oe = oldWb.getCreationHelper().createFormulaEvaluator(), ne = newWb.getCreationHelper().createFormulaEvaluator();
+        Map<String, Double> oq = dsRow(oldWb, "Quarters", "Sales", oe), nq = dsRow(newWb, "Quarters", "Sales", ne);
+        Map<String, Double> oa = dsRow(oldWb, "PROFIT & LOSS", "Sales", oe), na = dsRow(newWb, "PROFIT & LOSS", "Sales", ne);
+        if (!oq.isEmpty() && !nq.isEmpty() && Collections.max(nq.keySet()).compareTo(Collections.max(oq.keySet())) < 0)
+            return "the download ends " + Collections.max(nq.keySet()) + ", before the old workbook (" + Collections.max(oq.keySet()) + ")";
+        int ok = 0, n = 0;
+        for (Map<String, Double>[] p : new Map[][]{{oq, nq}, {oa, na}})
+            for (Map.Entry<String, Double> e : p[1].entrySet()) {
+                Double a = e.getValue(), b = p[0].get(e.getKey());
+                if (a == null || b == null || a == 0 || b == 0) continue;
+                n++;
+                if (Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b))) ok++;
+            }
+        if (n >= 3 && ok < 0.7 * n)
+            return "its Sales match the old workbook in only " + ok + " of " + n + " periods (different company or consolidated/standalone view)";
+        return null;
+    }
+
+    /** Data Sheet: Report Date (yyyy-MM-dd) -> value of the first row labelled {@code label} after the section title */
+    private static Map<String, Double> dsRow(XSSFWorkbook wb, String section, String label, FormulaEvaluator ev) {
+        Map<String, Double> m = new LinkedHashMap<>();
+        Sheet ds = wb.getSheet("Data Sheet");
+        if (ds == null) return m;
+        int sec = -1, dates = -1, vals = -1;
+        for (int r = 0; r <= Math.min(ds.getLastRowNum(), 120); r++) {
+            Row row = ds.getRow(r);
+            Cell a = row == null ? null : row.getCell(0);
+            String l = a != null && a.getCellType() == Cell.CELL_TYPE_STRING ? a.getStringCellValue().trim() : "";
+            if (sec < 0) { if (l.equals(section)) sec = r; continue; }
+            if (dates < 0 && l.equals("Report Date")) dates = r;
+            if (vals < 0 && l.equals(label)) vals = r;
+            if (dates >= 0 && vals >= 0) break;
+        }
+        if (dates < 0 || vals < 0) return m;
+        java.text.SimpleDateFormat ymd = new java.text.SimpleDateFormat("yyyy-MM-dd");
+        for (int c = 1; c <= 10; c++) {
+            Cell d = ds.getRow(dates).getCell(c), v = ds.getRow(vals).getCell(c);
+            if (d == null || d.getCellType() != Cell.CELL_TYPE_NUMERIC || !DateUtil.isCellDateFormatted(d)) continue;
+            m.put(ymd.format(d.getDateCellValue()), numberOf(v, ev));
+        }
+        return m;
+    }
+
+    private String rowLabel(Row row) {
+        String l = text(row, 2, newEv);
+        if (l.isEmpty()) l = text(row, 3, newEv);
+        if (l.isEmpty()) l = text(row, 4, newEv);
+        return l;
+    }
+
+    /** the nearest row above (within 12 rows) labelled with one of the labels */
+    private Integer rowAbove(Sheet s, int r, String... labels) {
+        for (int k = r - 1; k >= Math.max(0, r - 12); k--) {
+            String l = rowLabel(s.getRow(k));
+            for (String x : labels) if (l.equals(x)) return k;
+        }
+        return null;
+    }
+
+    /** rowAbove in the old workbook (labels evaluated there) */
+    private Integer rowAboveOld(Sheet s, int r, String... labels) {
+        for (int k = r - 1; k >= Math.max(0, r - 12); k--) {
+            Row row = s.getRow(k);
+            String l = text(row, 2, oldEv);
+            if (l.isEmpty()) l = text(row, 3, oldEv);
+            for (String x : labels) if (l.equals(x)) return k;
+        }
+        return null;
+    }
+
+    private static Double numberOf(Cell c, FormulaEvaluator ev) {
+        if (c == null) return null;
+        try {
+            if (c.getCellType() == Cell.CELL_TYPE_NUMERIC) return c.getNumericCellValue();
+            if (c.getCellType() == Cell.CELL_TYPE_FORMULA) {
+                CellValue v = ev.evaluate(c);
+                return v != null && v.getCellType() == Cell.CELL_TYPE_NUMERIC ? v.getNumberValue() : null;
+            }
+        } catch (Exception e) {
+            try { return c.getCachedFormulaResultType() == Cell.CELL_TYPE_NUMERIC ? c.getNumericCellValue() : null; }
+            catch (Exception ignored) { return null; }
+        }
+        return null;
     }
 
     private CellValue evaluate(Cell c) {

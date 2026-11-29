@@ -133,7 +133,9 @@ public class UpdateQuarterlyExcels {
      * newFile is the fresh Screener download (customised template sheets + new Data Sheet). Everything typed
      * in last quarter's workbook (model inputs, assumptions, segments, other information, bank data, result
      * dates and prices, formatting) and the history Screener no longer provides is carried into it by
-     * ExcelCarryOver; Analysts&Consensus is dropped. Data Sheet B1 is set to the ticker.
+     * ExcelCarryOver; Analysts&Consensus is dropped. Data Sheet B1 is set to the ticker. A download whose Data Sheet
+     * does not match last quarter's (another company saved under this ticker, the other consolidated / standalone view,
+     * or a view Screener stopped updating) is skipped, so it can be downloaded again.
      */
     private static void carryOver(File oldFile, File newFile, String ticker) {
         try (FileInputStream oi = new FileInputStream(oldFile); FileInputStream ni = new FileInputStream(newFile);
@@ -141,6 +143,11 @@ public class UpdateQuarterlyExcels {
             if (newWb.getSheet("HistoricalData") == null) {
                 System.out.println(newFile.getName() + ": no HistoricalData sheet - download it with the customised "
                         + "template (Screener > Excel > upload template), skipped");
+                return;
+            }
+            String mismatch = ExcelCarryOver.sameCompany(oldWb, newWb);
+            if (mismatch != null) {
+                System.out.println(newFile.getName() + ": SKIPPED, " + mismatch + " - re-download it from Screener");
                 return;
             }
             for (XSSFWorkbook wb : new XSSFWorkbook[]{oldWb, newWb}) {
