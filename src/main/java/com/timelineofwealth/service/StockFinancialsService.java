@@ -32,7 +32,7 @@ public class StockFinancialsService {
             {"ebitda", "EBITDA"}, {"ebitdaMargin", "Operating Profit Margin%"},
             {"np", "Net Income"}, {"patMargin", "PAT Margin%"}, {"shares", "Wt. Avg. Shares"},
             {"eps", "EPS (Diluted)"}};
-    private static final String[] KEYS = {"d", "label", "sales", "ebitda", "ebitdaMargin", "np", "patMargin", "eps", "resultDate"};
+    private static final String[] KEYS = {"d", "label", "sales", "ebitda", "ebitdaMargin", "np", "patMargin", "eps", "resultDate", "shares"};
 
     private final CommonService commonService;
     private final Map<String, Map<String, Object>> cache = new ConcurrentHashMap<>();
@@ -42,7 +42,7 @@ public class StockFinancialsService {
     }
 
     /**
-     * {source: "excel"|"none", file, annual: {d, label, sales, ebitda, ebitdaMargin, np, patMargin, eps, resultDate},
+     * {source: "excel"|"none", file, annual: {d, label, sales, ebitda, ebitdaMargin, np, patMargin, eps, resultDate, shares},
      *  quarterly: {same keys}, bfsi?: [...], bfsiHasNii?: true|false}
      * d = period end (yyyy-MM-dd), label = FY26 / FY27Q1; values in Rs crore, margins as fractions, EPS in Rs.
      * eps is the workbook's "EPS (Diluted)", or null where it is 0 or differs from Net Income / Wt. Avg. Shares
@@ -152,6 +152,7 @@ public class StockFinancialsService {
             s.get("patMargin").add(v.get("patMargin"));
             s.get("eps").add(saneEps(v.get("eps"), v.get("np"), v.get("shares")));
             s.get("resultDate").add(rd == null ? null : iso(rd));
+            s.get("shares").add(v.get("shares"));                         // Wt. Avg. Shares, crore (split / bonus adjusted)
         }
         return s;
     }

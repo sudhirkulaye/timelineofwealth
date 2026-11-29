@@ -25,6 +25,8 @@
 .sa-readout .big { font-size: 16px; font-weight: 650; }
 .sa-readout .x { margin-left: auto; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 6px; }
 .sa-readout .x:hover { background: var(--hover); color: var(--ink); }
+.sa-res-ico { color: var(--accent); font-size: .85em; }
+.sa-mc-sw { display: inline-block; width: 12px; height: 0; border-top: 2px dashed var(--s4); vertical-align: 3px; }
 .sa-chart { width: 100%; }
 .sa-chart-price { height: 460px; cursor: crosshair; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .sa-chart-bar { height: 230px; }

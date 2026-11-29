@@ -975,6 +975,12 @@ public class CommonService {
 
             Workbook workbook = new XSSFWorkbook(new FileInputStream(excelFile));
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            // NSE closes for the Market Cap charts: read once, and only if such a chart is configured
+            List<NavigableMap<LocalDate, Double>> closesRead = new ArrayList<>(1);
+            java.util.function.Supplier<NavigableMap<LocalDate, Double>> closes = () -> {
+                if (closesRead.isEmpty()) closesRead.add(nseCloses(ticker));
+                return closesRead.get(0);
+            };
 
             // Read active combinations for this ticker
             String combos = tickerCombination.getProperty(ticker);
@@ -1022,7 +1028,7 @@ public class CommonService {
                 if (sheet == null) continue;
 
                 if (sectionProps.containsKey("block")) {          // label-based definition (HistoricalData / ModelBFSI)
-                    CustomChartData c = labelChart(sheet, evaluator, sectionProps, comboId, title, chartType, stacked, showLegend);
+                    CustomChartData c = labelChart(sheet, evaluator, sectionProps, comboId, title, chartType, stacked, showLegend, closes);
                     if (c != null) chartDataList.add(c);
                     continue;
                 }
@@ -1115,9 +1121,11 @@ public class CommonService {
      *   transform     = optional ttm / ttm_growth / ttm_weighted / noplat / ttm_noplat (see transformed())
      * Columns are the block's period labels (FY26 / FY27Q2, header "FIN Years" / "Quarters" in column C) whose
      * period has ended; trailing periods with no value yet are dropped. Returns null when nothing is found.
+     * A "Market Cap" row (no transform) is completed from the NSE price history: see marketCap().
      */
     private CustomChartData labelChart(Sheet sheet, FormulaEvaluator ev, Map<String, String> p, int comboId,
-                                       String title, String chartType, boolean stacked, boolean showLegend) {
+                                       String title, String chartType, boolean stacked, boolean showLegend,
+                                       java.util.function.Supplier<NavigableMap<LocalDate, Double>> closes) {
         String block = p.get("block").trim();
         int last = sheet.getLastRowNum();
         int r0 = -1;
@@ -1165,6 +1173,7 @@ public class CommonService {
         }
 
         List<ChartSeriesData> series = new ArrayList<>();
+        List<String> notes = null;                // per period, for computed Market Cap values
         String seriesType = p.getOrDefault("series_chart_type", chartType);
         String under = p.get("series_under");
         if (under != null) {
@@ -1193,7 +1202,12 @@ public class CommonService {
                     if (rowLabels.get(j).equals(l.trim())) return valuesAt(sheet, rows.get(j), cols, ev);
                 return null;
             };
-            List<Double> v = transformed(p.getOrDefault("transform", "").trim(), label, p, row);
+            String transform = p.getOrDefault("transform", "").trim();
+            List<Double> v = transformed(transform, label, p, row);
+            if (v != null && MARKET_CAP.equals(label) && transform.isEmpty() && closes != null) {
+                notes = new ArrayList<>(Collections.nCopies(v.size(), (String) null));
+                v = marketCap(v, labels, cols, row, closes.get(), notes);
+            }
             if (v == null || v.stream().noneMatch(x -> x != null && x != 0)) return null;
             ChartSeriesData s = new ChartSeriesData();
             s.setLabel(p.getOrDefault("series_label", label.isEmpty() ? title : label));
@@ -1221,7 +1235,76 @@ public class CommonService {
         chartData.setChartType(chartType);
         chartData.setStacked(stacked);
         chartData.setShowLegend(showLegend);
+        if (notes != null && notes.stream().anyMatch(Objects::nonNull)) chartData.setNotes(new ArrayList<>(notes.subList(first, n)));
         return chartData;
+    }
+
+    private static final String MARKET_CAP = "Market Cap";
+    private static final java.time.format.DateTimeFormatter NOTE_DAY =
+            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+
+    /**
+     * Market Cap row of a HistoricalData / ModelBFSI block, completed from the NSE price history so the chart shows
+     * every period that has a price and a share count. The template repeats the year-end price for quarters without
+     * a typed result-day price, and has no price for the years before the Screener Data Sheet's ten.
+     *   quarterly  NSE close on the result day (first close on or after "Result Date"; the quarter-end close when
+     *              the date is missing or implausible) x "Wt. Avg. Shares"; the workbook value only without a close
+     *   annual     the workbook value (year-end price x shares); a year without one gets the year-end close x shares
+     * NSE prices are split / bonus adjusted like Screener's share counts. Only the block's actual periods (the first
+     * run of period columns, before the gap to the projections) are filled; notes[k] describes a computed value.
+     */
+    private static List<Double> marketCap(List<Double> wb, List<String> labels, List<Integer> cols,
+                                          java.util.function.Function<String, List<Double>> row,
+                                          NavigableMap<LocalDate, Double> closes, List<String> notes) {
+        List<Double> shares = row.apply("Wt. Avg. Shares"), resultDates = row.apply("Result Date");
+        if (shares == null || closes == null || closes.isEmpty()) return wb;
+        List<Double> out = new ArrayList<>(wb);
+        LocalDate today = LocalDate.now();
+        for (int k = 0; k < labels.size(); k++) {
+            if (k > 0 && cols.get(k) != cols.get(k - 1) + 1) break;        // projection columns follow a gap
+            String label = labels.get(k);
+            boolean quarter = label.contains("Q");
+            Double w = wb.get(k), sh = shares.get(k);
+            if (!quarter && w != null && w > 0) continue;                    // annual: keep the workbook value
+            if (sh == null || sh <= 0) continue;
+            LocalDate end = new java.sql.Date(StockFinancialsService.periodEnd(label).getTime()).toLocalDate();
+            LocalDate rd = quarter && resultDates != null ? excelDay(resultDates.get(k)) : null;
+            Map.Entry<LocalDate, Double> px = null;
+            String when = null;
+            if (rd != null && rd.isAfter(end) && !rd.isAfter(end.plusDays(200)) && !rd.isAfter(today)) {
+                px = closes.ceilingEntry(rd);                                // results after hours: next close
+                if (px != null && px.getKey().isAfter(rd.plusDays(10))) px = null;
+                when = "result day";
+            }
+            if (px == null) {
+                px = closes.floorEntry(end);
+                if (px != null && px.getKey().isBefore(end.minusDays(10))) px = null;   // not listed / suspended then
+                when = quarter ? "quarter end" : "year end";
+            }
+            if (px == null) continue;
+            out.set(k, px.getValue() * sh);
+            notes.set(k, String.format(Locale.ENGLISH, "NSE close ₹%,.2f on %s (%s) × %,.2f Cr shares",
+                    px.getValue(), NOTE_DAY.format(px.getKey()), when, sh));
+        }
+        return out;
+    }
+
+    /** an Excel date serial as a day, null when blank or not a date */
+    private static LocalDate excelDay(Double serial) {
+        if (serial == null || serial < 20000 || serial > 80000) return null;
+        return new java.sql.Date(DateUtil.getJavaDate(serial).getTime()).toLocalDate();
+    }
+
+    /** Daily NSE closes as stored in nse_price_history (split / bonus adjusted), oldest first. */
+    private NavigableMap<LocalDate, Double> nseCloses(String ticker) {
+        NavigableMap<LocalDate, Double> out = new TreeMap<>();
+        try {
+            jdbcTemplate.query("SELECT date, close_price FROM nse_price_history WHERE nse_ticker = ? AND close_price > 0",
+                    new Object[]{ticker}, rs -> { out.put(rs.getDate(1).toLocalDate(), rs.getDouble(2)); });
+        } catch (Exception e) {
+            logger.warn("No NSE closes for {}: {}", ticker, e.getMessage());
+        }
+        return out;
     }
 
     /**

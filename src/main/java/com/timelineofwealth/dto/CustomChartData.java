@@ -1,5 +1,7 @@
 package com.timelineofwealth.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
 
 public class CustomChartData {
@@ -12,6 +14,16 @@ public class CustomChartData {
     private String chartType;
     private Boolean stacked;
     private Boolean showLegend;
+    /** optional, one per label: how a value was derived (shown in the chart tooltip); null entries = from the workbook */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> notes;
+
+    public List<String> getNotes() {
+        return notes;
+    }
+    public void setNotes(List<String> notes) {
+        this.notes = notes;
+    }
 
     // Getter and Setter for title
     public String getTitle() {

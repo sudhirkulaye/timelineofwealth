@@ -1,6 +1,7 @@
 /*
  * /public/stockanalysis/{ticker} — chart-first stock page (Apache ECharts 5).
- *   Price:        /public/api/getstockohlc/{t}     (nse_price_history)
+ *   Price:        /public/api/getstockohlc/{t}     (nse_price_history); result-day markers from the
+ *                 "Result Date" rows in /public/api/getstockfinancials/{t}
  *   Details:      /public/api/getstockdetails/{t}  (sector, market cap, ratios)
  *   Fundamentals: /public/api/getstockpnl/{t}, /public/api/getstockquarter/{t}
  *   Consensus:    /public/api/getconsensus/{t}     (yahoo_consensus)
@@ -19,7 +20,8 @@
         return {
             ink: css('--ink'), ink2: css('--ink2'), muted: css('--muted'), grid: css('--grid'), axis: css('--axis'),
             surface: css('--surface'), page: css('--page'), s1: css('--s1'), s2: css('--s2'), s3: css('--s3'), s4: css('--s4'),
-            pos: css('--pos'), neg: css('--neg'), font: css('--font') || 'Inter, system-ui, sans-serif'
+            pos: css('--pos'), neg: css('--neg'), accent: css('--accent') || css('--s1'),
+            font: css('--font') || 'Inter, system-ui, sans-serif'
         };
     }
     function parseD(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -83,8 +85,8 @@
     window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { charts[k].resize(); }); });
 
     // ---------- state ----------
-    var S = { ohlc: null, details: null, pnl: null, qtr: null, cons: null, range: '1Y', kind: 'line', period: 'A', wbPeriod: 'Q',
-              sel: null, pending: null, drag: null };
+    var S = { ohlc: null, details: null, pnl: null, qtr: null, cons: null, range: '1Y', period: 'A', wbPeriod: 'Q',
+              sel: null, pending: null, drag: null, res: true, mcap: true };
 
     // =====================================================================
     // Price chart
@@ -110,6 +112,71 @@
         };
     }
 
+    // ---------- result days: "Result Date" rows of the result workbook (quarterly and annual blocks) ----------
+    /** [{date, q: 'FY27Q2', a: 'FY26'}] by date. A date that is not 1-200 days after its period end (typed with
+     *  the wrong year) is left out. Q4 and annual results declared together share one entry. */
+    function resultDays() {
+        var F = S.fin, by = {};
+        if (!F) return [];
+        [['quarterly', 'q'], ['annual', 'a']].forEach(function (pk) {
+            var s = F[pk[0]] || {}, d = s.d || [], rd = s.resultDate || [], lab = s.label || [];
+            for (var k = 0; k < d.length; k++) {
+                var r = rd[k];
+                if (!r) continue;
+                var lag = (parseD(r) - parseD(d[k])) / 864e5;
+                if (!(lag > 0 && lag <= 200)) continue;
+                (by[r] || (by[r] = { date: r }))[pk[1]] = lab[k];
+            }
+        });
+        return Object.keys(by).sort().map(function (k) { return by[k]; });
+    }
+    function resultText(e) { return e.q ? e.q + ' result' + (e.a ? ' (' + e.a + ' annual)' : '') : e.a + ' annual result'; }
+    function lowerBound(a, x) {   // first index with a[i] >= x (ISO dates sort as text)
+        var lo = 0, hi = a.length;
+        while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; }
+        return lo;
+    }
+    /** Result days in the view, keyed by view index: each sits on the first trading day on or after the date. */
+    function resultMarks(V) {
+        var out = {}, D = S.ohlc.d;
+        if (!S.res) return out;
+        resultDays().forEach(function (e) {
+            var j = lowerBound(D, e.date);
+            if (j >= D.length || (parseD(D[j]) - parseD(e.date)) / 864e5 > 7) return;   // no close near it
+            var i = j - V.from;
+            if (i < 0 || i >= V.d.length) return;
+            out[i] = Object.assign(out[i] || {}, e);
+        });
+        return out;
+    }
+
+    // ---------- market cap: close x the workbook's share count for that fiscal year ----------
+    /** {FY26: shares in crore} from the annual "Wt. Avg. Shares" row; the running FY from the quarterly block */
+    function sharesByFy() {
+        var F = S.fin || {}, m = {};
+        [F.annual, F.quarterly].forEach(function (s) {
+            if (!s || !s.shares) return;
+            s.label.forEach(function (l, k) { var fy = l.slice(0, 4), v = s.shares[k]; if (v > 0 && m[fy] == null) m[fy] = v; });
+        });
+        return m;
+    }
+    /** daily market cap (Rs crore) for the view, or null when no share count is known */
+    function mcapSeries(V) {
+        var m = sharesByFy(), keys = Object.keys(m).sort(), now = sharesCr();
+        if (!keys.length && !now) return null;
+        var cache = {};
+        function sharesFor(d) {
+            var fy = fyLabel(d);
+            if (cache[fy] != null) return cache[fy];
+            var v = m[fy];
+            if (v == null && keys.length) v = m[fy < keys[0] ? keys[0] : keys[keys.length - 1]];   // nearest year
+            if (v == null) v = now;
+            return (cache[fy] = v);
+        }
+        return V.c.map(function (c, i) { return c * sharesFor(V.d[i]); });
+    }
+    function kcr(v) { return '₹' + num(v / 1000, v < 10000 ? 1 : 0) + 'K Cr'; }
+
     function renderPrice() {
         var el = $('sa-price-chart');
         if (!S.ohlc || !S.ohlc.d.length) { empty(el, 'No NSE price history for ' + TICKER + '.'); $('sa-readout').innerHTML = '&#160;'; return; }
@@ -123,6 +190,9 @@
         var sel = S.sel;
         var selUp = sel ? V.c[sel[1]] >= V.c[sel[0]] : up;
         var selCol = selUp ? P.pos : P.neg;
+        var M = resultMarks(V), mI = Object.keys(M).map(Number), at = {};
+        V.d.forEach(function (d, k) { at[d] = k; });
+        var mc = !cmp && S.mcap ? mcapSeries(V) : null;     // market cap line on its own right-hand axis
 
         var volColors = V.c.map(function (c, i) { return (i === 0 ? c >= V.o[i] : c >= V.c[i - 1]) ? alpha(P.pos, .45) : alpha(P.neg, .45); });
         var mainSeries, extraSeries = [];
@@ -136,13 +206,6 @@
                 data: V.ix.map(function (v) { return v == null ? null : v / V.ix0 - 1; }), connectNulls: true,
                 lineStyle: { width: 1.6, color: P.ink2, type: [5, 3] }, itemStyle: { color: P.ink2 }, z: 1
             });
-        } else if (S.kind === 'candle') {
-            mainSeries = {
-                name: 'Price', type: 'candlestick', xAxisIndex: 0, yAxisIndex: 0,
-                data: V.d.map(function (_, i) { return [V.o[i], V.c[i], V.l[i], V.h[i]]; }),
-                itemStyle: { color: P.pos, color0: P.neg, borderColor: P.pos, borderColor0: P.neg },
-                large: n > 600
-            };
         } else {
             mainSeries = {
                 name: 'Price', type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: V.c, showSymbol: false, symbolSize: 7,
@@ -170,6 +233,17 @@
                 data: (sel ? [a[0], a[1]] : [a[0]]).map(function (i) { return { coord: [V.d[i], yv(i)] }; })
             };
         }
+        // result days: ▲ on the price line (larger for annual results)
+        var markSeries = [];
+        if (mc) markSeries.push({
+            name: 'MCap', type: 'line', xAxisIndex: 0, yAxisIndex: 2, data: mc, showSymbol: false, z: 3,
+            lineStyle: { width: 1.3, color: P.s4, type: [5, 3], opacity: .9 }, itemStyle: { color: P.s4 }, emphasis: { disabled: true }
+        });
+        if (mI.length) markSeries.push({
+            name: 'Results', type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, silent: true, z: 6, symbol: 'triangle',
+            itemStyle: { color: P.accent, borderColor: P.surface, borderWidth: 1 },
+            data: mI.map(function (i) { return { value: [V.d[i], yv(i)], symbolSize: M[i].a ? 14 : 11 }; })
+        });
 
         var c = chart('sa-price-chart');
         c.setOption({
@@ -177,16 +251,17 @@
             textStyle: { fontFamily: P.font },
             axisPointer: { link: [{ xAxisIndex: 'all' }], lineStyle: { color: P.axis }, label: { backgroundColor: P.ink2 } },
             tooltip: Object.assign(tooltipBase(P), {
-                trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: P.axis } },
+                trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: P.axis } },
                 formatter: function (ps) {
-                    var i = ps[0].dataIndex, chg = i > 0 ? V.c[i] / V.c[i - 1] - 1 : null;
-                    var s = '<div style="font-weight:600;margin-bottom:4px">' + fmtD(V.d[i]) + '</div>';
-                    if (S.kind === 'candle' && !cmp) {
-                        s += 'O ' + px(V.o[i]) + ' &nbsp;H ' + px(V.h[i]) + '<br/>L ' + px(V.l[i]) + ' &nbsp;C <b>' + px(V.c[i]) + '</b>';
-                    } else {
-                        s += 'Close <b>' + px(V.c[i]) + '</b>';
-                    }
+                    var i = at[ps[0].axisValue];
+                    if (i == null) i = ps[0].dataIndex;
+                    var chg = i > 0 ? V.c[i] / V.c[i - 1] - 1 : null;
+                    var m = M[i];
+                    var s = (m ? '<div style="font-weight:600;color:' + P.accent + ';margin-bottom:2px">▲ ' + esc(resultText(m)) + '</div>' : '') +
+                        '<div style="font-weight:600;margin-bottom:4px">' + fmtD(V.d[i]) + '</div>';
+                    s += 'Close <b>' + px(V.c[i]) + '</b>';
                     if (chg != null) s += ' <span style="color:' + (chg >= 0 ? P.pos : P.neg) + '">' + pct(chg, 2) + '</span>';
+                    if (mc && mc[i] != null) s += '<br/><span style="color:' + P.s4 + '">●</span> MCap <b>' + kcr(mc[i]) + '</b>';
                     if (cmp) {
                         var rs = V.c[i] / V.c[0] - 1, ri = V.ix[i] != null ? V.ix[i] / V.ix0 - 1 : null;
                         s += '<br/>Since ' + fmtD(V.d[0]) + ': ' + TICKER + ' <b style="color:' + (rs >= 0 ? P.pos : P.neg) + '">' + pct(rs, 1) + '</b>' +
@@ -196,27 +271,34 @@
                     return s;
                 }
             }),
-            grid: [{ left: 8, right: 64, top: 10, height: '70%' }, { left: 8, right: 64, top: '80%', bottom: 26 }],
+            // with the market cap line the price axis moves to the left and MCap (K Cr) takes the right
+            grid: [{ left: mc ? 58 : 8, right: 64, top: mc ? 24 : 10, height: mc ? '66%' : '70%' },
+                   { left: mc ? 58 : 8, right: 64, top: '80%', bottom: 26 }],
             xAxis: [
-                { type: 'category', data: V.d, boundaryGap: S.kind === 'candle', axisLine: { lineStyle: { color: P.axis } },
+                { type: 'category', data: V.d, boundaryGap: false, axisLine: { lineStyle: { color: P.axis } },
                   axisTick: { show: false }, axisLabel: { show: false }, splitLine: { show: false } },
-                { type: 'category', gridIndex: 1, data: V.d, boundaryGap: S.kind === 'candle', axisLine: { lineStyle: { color: P.axis } },
+                { type: 'category', gridIndex: 1, data: V.d, boundaryGap: false, axisLine: { lineStyle: { color: P.axis } },
                   axisTick: { show: false }, splitLine: { show: false },
                   axisLabel: Object.assign(baseText(P), { hideOverlap: true,
                       formatter: function (s) { return n <= 40 ? fmtD(s).replace(/ \d{4}$/, '') : fmtShort(s); } }) }
             ],
             yAxis: [
-                { scale: true, position: 'right', splitNumber: 5,
+                { scale: true, position: mc ? 'left' : 'right', splitNumber: 5,
+                  name: mc ? 'Price ₹' : '', nameTextStyle: Object.assign(baseText(P), { align: 'left' }),
                   axisLabel: Object.assign(baseText(P), { formatter: cmp ? function (v) { return (v > 0 ? '+' : '') + Math.round(v * 100) + '%'; } : axisNum }),
                   splitLine: { lineStyle: { color: P.grid } }, axisLine: { show: false } },
                 { gridIndex: 1, position: 'right', splitNumber: 2, axisLabel: Object.assign(baseText(P), { formatter: compact }),
+                  splitLine: { show: false }, axisLine: { show: false } },
+                { gridIndex: 0, scale: true, position: 'right', splitNumber: 5, show: !!mc,
+                  name: 'MCap K Cr', nameTextStyle: Object.assign(baseText(P), { color: P.s4, align: 'right' }),
+                  axisLabel: Object.assign(baseText(P), { color: P.s4, formatter: function (v) { return num(v / 1000, v < 10000 ? 1 : 0); } }),
                   splitLine: { show: false }, axisLine: { show: false } }
             ],
             series: extraSeries.concat([
                 mainSeries,
                 { name: 'Volume', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barCategoryGap: '20%', large: n > 600,
                   data: V.v.map(function (v, i) { return { value: v, itemStyle: { color: volColors[i] } }; }) }
-            ])
+            ], markSeries)
         }, true);
         renderReadout();
     }
@@ -710,6 +792,21 @@
             });
             var isPct = wbPct(c, series), stacked = c.stacked === true;
             var firstType = (series[0].chartType || c.chartType) === 'bar' ? 'bar' : 'line';
+            // notes: how the server derived a value (Market Cap from NSE closes), aligned like the labels
+            var notes = c.notes ? c.notes.slice(-n) : null;
+            while (notes && notes.length < n) notes.unshift(null);
+            var tip = Object.assign(tooltipBase(P), {
+                trigger: 'axis', confine: true,
+                axisPointer: { type: firstType === 'bar' ? 'shadow' : 'line', shadowStyle: { color: alpha(P.ink, .04) }, lineStyle: { color: P.axis } },
+                valueFormatter: function (v) { return wbFmt(v, isPct); }
+            });
+            if (notes) tip.formatter = function (ps) {
+                var k = ps[0].dataIndex;
+                return '<b>' + esc(labels[k]) + '</b>' + ps.map(function (q) {
+                    return q.value == null ? '' : '<br/>' + q.marker + esc(q.seriesName) + ' <b>' + wbFmt(q.value, isPct) + '</b>';
+                }).join('') + (notes[k] ? '<br/><span style="color:' + P.muted + ';font-size:11px">' +
+                    esc(notes[k]).replace(' × ', '<br/>× ') + '</span>' : '');
+            };
 
             $('sa-wb-l' + i).innerHTML = series.slice(0, 6).map(function (s, j) {
                 var v = null;
@@ -724,11 +821,7 @@
                 legend: series.length > 1 ? { top: 0, left: 0, type: 'scroll', icon: 'roundRect', itemWidth: 10, itemHeight: 8,
                                               textStyle: { color: P.ink2, fontSize: 11, fontFamily: P.font },
                                               pageTextStyle: { color: P.muted } } : { show: false },
-                tooltip: Object.assign(tooltipBase(P), {
-                    trigger: 'axis',
-                    axisPointer: { type: firstType === 'bar' ? 'shadow' : 'line', shadowStyle: { color: alpha(P.ink, .04) }, lineStyle: { color: P.axis } },
-                    valueFormatter: function (v) { return wbFmt(v, isPct); }
-                }),
+                tooltip: tip,
                 xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: P.axis } },
                          axisLabel: Object.assign(baseText(P), { hideOverlap: true }) },
                 yAxis: { type: 'value', scale: !stacked && firstType === 'line', splitNumber: 3,
@@ -904,11 +997,19 @@
     }
 
     bindSeg('sa-range', 'data-r', 'range', function () { S.sel = null; S.pending = null; renderPrice(); });
-    bindSeg('sa-kind', 'data-k', 'kind', renderPrice);
     bindSeg('sa-cmp', 'data-c', 'cmp', onCompare);
     bindSeg('sa-period', 'data-p', 'period', renderFundamentals);
     bindSeg('sa-wb-period', 'data-p', 'wbPeriod', renderWorkbook);
     $('sa-wb-all').addEventListener('change', renderWorkbook);
+    ['sa-res', 'sa-mcap'].forEach(function (id) {       // on/off toggles: result-day markers, market cap line
+        var key = id === 'sa-res' ? 'res' : 'mcap';
+        $(id).addEventListener('click', function () {
+            S[key] = !S[key];
+            this.classList.toggle('on', S[key]);
+            this.setAttribute('aria-pressed', String(S[key]));
+            renderPrice();
+        });
+    });
     document.addEventListener('tw-themechange', renderAll);
     if (window.matchMedia) {
         var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -927,5 +1028,18 @@
     loadLive();
     setInterval(loadLive, 120000);   // the server caches quotes for 2 minutes
     getJSON('/public/api/getanalystviews/' + t).then(function (r) { S.views = r; renderViews(); }).catch(function () {});
+    Promise.all([pFin, pOhlc]).then(function () {   // result-day markers need the workbook's dates and the prices
+        var any = S.ohlc.d.length > 0 && resultDays().length > 0;
+        $('sa-res').hidden = !any;
+        $('sa-res-hint').hidden = !any;
+        $('sa-toggles').hidden = $('sa-res').hidden && $('sa-mcap').hidden;
+        if (any) renderPrice();
+    });
+    Promise.all([pDet, pFin, pOhlc]).then(function () {   // market cap needs a share count (workbook or today's)
+        var any = S.ohlc.d.length > 0 && !!mcapSeries({ c: [1], d: [S.ohlc.d[S.ohlc.d.length - 1]] });
+        $('sa-mcap').hidden = !any;
+        $('sa-toggles').hidden = $('sa-res').hidden && $('sa-mcap').hidden;
+        if (any) renderPrice();
+    });
     Promise.all([pDet, pCons, pFin, pOhlc]).then(function () { renderTiles(); renderFundamentals(); renderWorkbook(); renderConsensus(); });
 })();

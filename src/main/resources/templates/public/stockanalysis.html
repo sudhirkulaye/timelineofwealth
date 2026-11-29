@@ -2,7 +2,7 @@
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:include="fragments/header :: common-header" />
 <body class="nav-md">
-<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261126)}" rel="stylesheet" />
+<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261129)}" rel="stylesheet" />
 <div class="container body">
     <div class="main_container">
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
@@ -32,7 +32,8 @@
                     <div class="sa-bar">
                         <div>
                             <h2>Price</h2>
-                            <p class="tw-sub" style="margin:0">Drag across the chart, or click two points, to measure the return between them.</p>
+                            <p class="tw-sub" style="margin:0">Drag across the chart, or click two points, to measure the return between them.<span id="sa-res-hint" hidden="hidden">
+                                <span class="sa-res-ico">&#9650;</span> marks result days.</span></p>
                         </div>
                         <div class="sa-controls">
                             <div class="tw-seg" id="sa-range" role="group" aria-label="Range">
@@ -41,8 +42,8 @@
                             <div class="tw-seg" id="sa-cmp" role="group" aria-label="Compare with index" title="Compare with an index (% return from the start of the range)">
                                 <button data-c="" class="on">No index</button><button data-c="NIFTY">NIFTY 50</button><button data-c="BSEMidCap">Midcap</button><button data-c="BSESmallCap">Smallcap</button>
                             </div>
-                            <div class="tw-seg" id="sa-kind" role="group" aria-label="Chart type">
-                                <button data-k="line" class="on" title="Line"><i class="fa fa-area-chart"></i></button><button data-k="candle" title="Candles"><i class="fa fa-bar-chart"></i></button>
+                            <div class="tw-seg" id="sa-toggles" role="group" aria-label="Show on chart" hidden="hidden">
+                                <button type="button" id="sa-res" class="on" aria-pressed="true" hidden="hidden" title="Show or hide result days from the company result workbook (larger &#9650; = annual results)"><span class="sa-res-ico">&#9650;</span> Results</button><button type="button" id="sa-mcap" class="on" aria-pressed="true" hidden="hidden" title="Show or hide market cap (right-hand axis, &#8377; thousand crore)"><i class="sa-mc-sw"></i> MCap</button>
                             </div>
                         </div>
                     </div>
@@ -138,6 +139,6 @@
 <script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261126)}"></script>
+<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261129)}"></script>
 </body>
 </html>
