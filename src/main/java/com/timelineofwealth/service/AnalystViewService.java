@@ -327,6 +327,7 @@ public class AnalystViewService {
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> list = new ArrayList<>();
         Map<Integer, Map<String, Object>> byRank = new HashMap<>();
+        Map<String, Map<String, Object>> byName = new HashMap<>();
         String section = null, group = null, asOf = null;
         Map<String, Object> cur = null;
         for (List<String> row : rows) {
@@ -349,8 +350,9 @@ public class AnalystViewService {
                 m.put("details", new ArrayList<Map<String, String>>());
                 list.add(m);
                 byRank.put(rank(a), m);
+                byName.put(sectorKey(clean(b)), m);
             } else if ("detail".equals(section)) {
-                if (isRank(a)) cur = byRank.get(rank(a));
+                if (isRank(a)) cur = detailTarget(byRank, byName, rank(a), b);
                 else if (cur != null && !blank(c) && !b.toLowerCase(Locale.ROOT).startsWith("source")) {
                     @SuppressWarnings("unchecked") List<Map<String, String>> d = (List<Map<String, String>>) cur.get("details");
                     d.add(pair(b, c));
@@ -360,6 +362,35 @@ public class AnalystViewService {
         out.put("asOf", asOf);
         out.put("sectors", list);
         return out;
+    }
+
+    /** sector name for matching: case, spacing and punctuation ignored */
+    private static String sectorKey(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "");
+    }
+
+    /**
+     * The scoreboard entry a SECTOR DETAIL block belongs to: the one with the same rank when its sector name matches
+     * (or the detail row has no name), otherwise the one with the same sector name, so a renumbered scoreboard or detail
+     * block still lands on the right sector. A block that matches neither is logged and skipped.
+     */
+    private static Map<String, Object> detailTarget(Map<Integer, Map<String, Object>> byRank,
+                                                    Map<String, Map<String, Object>> byName, int rank, String sector) {
+        String key = sectorKey(clean(sector));
+        Map<String, Object> m = byRank.get(rank);
+        if (m != null && (key.isEmpty() || key.equals(sectorKey((String) m.get("sector"))))) return m;
+        Map<String, Object> n = key.isEmpty() ? null : byName.get(key);
+        if (n != null) {
+            logger.warn("Sector sheet: detail block #{} '{}' matched by name to scoreboard #{}", rank, sector, n.get("rank"));
+            return n;
+        }
+        if (m != null) {
+            logger.warn("Sector sheet: detail block #{} '{}' has no scoreboard sector of that name; attached to #{} '{}' by rank",
+                    rank, sector, rank, m.get("sector"));
+            return m;
+        }
+        logger.warn("Sector sheet: detail block #{} '{}' matches no scoreboard sector; skipped", rank, sector);
+        return null;
     }
 
     private static Map<String, Object> entry(Map<String, Map<String, Object>> out, String ticker) {
