@@ -1,152 +1,310 @@
 <!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml"  xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:include="fragments/header :: common-header" />
-<body class="nav-md" ng-app="RetirementFundCalculationManagement" ng-controller="RetirementFundCalculationController">
-<!-- iCheck -->
-<link href="../../static/vendors/iCheck/skins/flat/green.css" th:href="@{/vendors/iCheck/skins/flat/green.css}"  rel="stylesheet" />
-<!-- bootstrap-wysiwyg -->
-<link href="../../static/vendors/google-code-prettify/bin/prettify.min.css" th:href="@{/vendors/google-code-prettify/bin/prettify.min.css}"  rel="stylesheet" />
-<!-- Select2 -->
-<link href="../../static/vendors/select2/dist/css/select2.min.css" th:href="@{/vendors/select2/dist/css/select2.min.css}"  rel="stylesheet" />
-<!-- Switchery -->
-<link href="../../static/vendors/switchery/dist/switchery.min.css" th:href="@{/vendors/switchery/dist/switchery.min.css}" rel="stylesheet" />
-<!-- starrr -->
-<link href="../../static/vendors/starrr/dist/starrr.css" th:href="@{/vendors/starrr/dist/starrr.css}"  rel="stylesheet" />
-<!-- bootstrap-daterangepicker -->
-<link href="../../static/vendors/bootstrap-daterangepicker/daterangepicker.css" th:href="@{/vendors/bootstrap-daterangepicker/daterangepicker.css}"  rel="stylesheet" />
-<!-- Animate.css -->
-<link href="../../static/vendors/animate.css/animate.min.css" th:href="@{/vendors/animate.css/animate.min.css}" rel="stylesheet" />
-<!-- jQuery custom content scroller -->
-<link href="../../static/vendors/malihu-custom-scrollbar-plugin/jquery.mCustomScrollbar.min.css" th:href="@{/vendors/malihu-custom-scrollbar-plugin/jquery.mCustomScrollbar.min.css}" rel="stylesheet" />
-<!--Angular JS-->
-<script src="../../static/vendors/angular/angular.min.js" th:src="@{/vendors/angular/angular.min.js}"></script>
-<!-- jQuery -->
-<script src="../../static/vendors/jquery/dist/jquery.min.js"  th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
-<!-- Bootstrap -->
-<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
-<!-- custom angular script -->
-<script type="text/javascript" src="../../static/custom/public/retirementfundcalculation.js" th:src="@{/custom/public/retirementfundcalculation.js}"></script>
-
+<body class="nav-md">
+<link href="../../static/custom/public/retirement.css" th:href="@{/custom/public/retirement.css(v=202612052100)}" rel="stylesheet" />
 <div class="container body">
     <div class="main_container">
-        <!-- sidebar menu -->
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
-        <!-- /sidebar menu -->
-
-        <!-- top navigation -->
         <div th:replace="fragments/publictopnavigation :: common-publictopnavigation" />
-        <!-- /top navigation -->
 
-        <!-- page content -->
         <div class="right_col" role="main">
-            <div class="row">
-                <div class="col-md-12 col-sm-12 col-xs-12">
-                    <div class="x_panel">
-                        <div class="x_title">
-                            <font color="green"><strong><h1>Required Core Capital / Retirement Fund Calculation</h1></strong></font>
-                            <div class="clearfix"></div>
+            <div class="tw-page rt" id="rt" data-mode="simple">
+                <header class="tw-head">
+                    <h1>How much do I need to retire?</h1>
+                    <p>Find the retirement fund you need as a range rather than a single guess, and whether your savings are on track to reach it. Your plan is tested against thousands of possible futures for markets and inflation.</p>
+                </header>
+
+                <div class="rt-toolbar">
+                    <div class="rt-toolbar-l">
+                        <div class="tw-seg" id="rt-mode" role="group" aria-label="Level of detail">
+                            <button type="button" data-v="simple">Simple</button><button type="button" data-v="pro">Detailed</button>
                         </div>
-                        <div class="x_content">
-                            <h2>
-                                We have assumed Risk Tolerance as below average (post-retirement lifestyle stage). So, there are restrictions on maximum returns likely to be earned on the Retirement Fund. Assumed Asset Allocation could be: 30-50% Real Estate, 25-35% Diversified Equity, 25-35% Fixed Income and 5-7% Cash.
-                                <p />
-                                Long Term  Returns on Investment (after tax) Min-Max Range = 7.00% to 15.00%
-                                <p />
-                                Inflation Min-Max Range = 3.00% to 6.00%
-                                <p />
-                            </h2>
-                            <p />
-                        </div>
-                        <div class="x_content">
-                            <div  class="col-md-9 col-xs-12">
-                                <form name="RetirementFundCalculationForm" class="form-horizontal form-label-left input_mask">
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Assumed Returns on Assets(%)<span class="required">*</span></label>
-                                        <div class="col-md-6 col-sm-6 col-xs-12" vertical-align="middle">
-                                            <input type="number" class="form-control" ng-change="getRetirementFundAmount()" required="required" ng-pattern="/^[0-9]+(\.[0-9]{1,2})?$/" min="7.00" max="15.00" step="0.10" value="8.50" ng-model="returnsAssumed" /> (Min 7.0, Max 15.0)
-                                            <!--<input class="knob" data-width="100" data-height="120" data-angleOffset="-125" data-angleArc="250" data-fgColor="#34495E" data-rotation="clockwise" value="8.5" />-->
-                                        </div>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Assumed Inflation(%)<span class="required">*</span></label>
-                                        <div class="col-md-6 col-sm-6 col-xs-12" vertical-align="middle">
-                                            <input type="number" class="form-control" ng-change="getRetirementFundAmount()" required="required" ng-pattern="/^[0-9]+(\.[0-9]{1,2})?$/" min="3.00" max="6.00" step="0.10" value="4.50" ng-model="inflationAssumed" /> (Min 3.0, Max 6.0)
-                                        </div>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Annual Lifestyle Spending <strong>last year</strong> <span class="required">*</span></label>
-                                        <div class="col-md-6 col-sm-6 col-xs-12" vertical-align="middle">
-                                            <input type="number" class="form-control" ng-change="getRetirementFundAmount()" required="required" ng-pattern="/^[0-9]+(\.[0-9]{1,2})?$/" min="1.00" max="100.00" step="0.10" value="10" ng-model="spendingNeedAssumed" /> (in Lakhs, Min 1, Max 100)
-                                        </div>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">No. of Years to Retire<span class="required">*</span></label>
-                                        <div class="col-md-6 col-sm-6 col-xs-12" vertical-align="middle">
-                                            <input type="number" class="form-control" ng-change="getRetirementFundAmount()" required="required" ng-pattern="/^[0-9]{1,9}$/" min="0" max="25" step="1" value="5"  ng-model="yearsToRetire" />
-                                        </div>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Amount Required For Retirement</label>
-                                        <strong>{{fundRequired | number:2}} Lakhs </strong> Assuming inputs given
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Minimum Amount Required For Retirement</label>
-                                        <strong>{{minFundRequired | number:2}} Lakhs </strong> Assuming Max Returns(15%) &amp; Min Inflation(3%)
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="control-label col-md-6 col-sm-6 col-xs-12">Maximum Amount Required For Retirement</label>
-                                        <strong>{{maxFundRequired | number:2}} Lakhs </strong> Assuming Min Returns(7%) &amp; Max Inflation(6%)
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                        <!--<div class="x_content">-->
-                            <!--<div  class="col-md-12 col-xs-12">-->
-                                <!--<h2>-->
-                                    <!--<font color="green"><strong>There are two ways to find Core Capital (i.e., capital required for lifestyle spending)</strong></font>-->
-                                    <!--<p />-->
-                                    <!--In the <strong>First Method</strong>, we find out future spending need, let say for the n-th year, as follows:-->
-                                    <!--<p />-->
-                                    <!--<blockquote>  Spending Need at y0 x (1 + Spending Growth Rate)^n </blockquote>-->
-                                    <!--<p />-->
-                                    <!--Then multiply the above number by n-th year actuarial assumption (i.e., a probability of survival of couple/individual at the n-th year, this changes for a race, sex, geographical location, so on)-->
-                                    <!--<p />-->
-                                    <!--Like this, we can calculate the spending requirement for all future years.-->
-                                    <!--<p />-->
-                                    <!--Then Core Capital Requirement is:-->
-                                    <!--<p />-->
-                                    <!--<blockquote>Sum of Present Values (discounted at Risk-Free Rate) of all future spending requirements.</blockquote>-->
-                                    <!--<p />-->
-                                    <!--We don't need to assume inflation in this method. (As it cancels out whiling computing spending need at the n-th year and then discounting it back to PV)-->
-                                    <!--<p />-->
-                                    <!--The <strong>Second Method</strong> is simple but comes with assumptions of required return on assets and inflation.-->
-                                    <!--<p />-->
-                                    <!--This method is indeed easy but with two significant assumptions. Moreover, if assumption goes wrong, our calculation may go wrong.-->
-                                    <!--<p />-->
-                                    <!--Funding Required =-->
-                                    <!--<blockquote>[ Last Year Spending Amount x ( 1 + Inflation%)^(1 + years to retire) ] / [ Assumed Returns on Assets% - Inflation% ]</blockquote>-->
-                                <!--</h2>-->
-                            <!--</div>-->
-                        <!--</div>-->
+                        <span class="tw-muted">Detailed adds health costs, one-off expenses, market settings, return assumptions and year-by-year figures.</span>
+                    </div>
+                    <div class="rt-toolbar-l">
+                        <a class="rt-crosslink" id="rt-cross" href="/public/retirementfundlasting">Already retired? How long will my money last <i class="fa fa-angle-right" aria-hidden="true"></i></a>
+                        <button type="button" class="btn btn-default btn-sm" id="rt-share"><i class="fa fa-link" aria-hidden="true"></i> Copy link</button>
                     </div>
                 </div>
+
+                <div class="rt-grid">
+                    <!-- ============ inputs ============ -->
+                    <div class="rt-col-in">
+                        <section class="tw-card" aria-labelledby="fc-h1">
+                            <p class="rt-kick">Step 1</p>
+                            <div class="rt-card-h"><h2 id="fc-h1">You and your retirement</h2></div>
+                            <div class="rt-f">
+                                <label for="fc-age" data-tip="Your age today. The years from now until you retire are the years you have left to save and invest.">Your age</label>
+                                <div class="rt-box"><input type="number" id="fc-age" min="18" max="80" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-ret" data-tip="Working longer helps twice: one more year of saving, and one less year for the fund to pay for. The what-if table shows the effect of retiring 2 years earlier or later.">Retire at age</label>
+                                <div class="rt-box"><input type="number" id="fc-ret" min="30" max="85" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                                <p class="rt-h">The age you stop earning and start living off your savings.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-plan" data-tip="The fund is sized so your money lasts to this age in the share of futures you pick. A later age is safer if you live long, but needs a bigger fund.">Plan until age</label>
+                                <div class="rt-box"><input type="number" id="fc-plan" min="40" max="110" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                                <p class="rt-h">Plan for longer than you expect to live: 90 to 95 is a prudent age to plan for.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-spend" data-tip="Example: you spend ₹1 L a month today, including a ₹20,000 home-loan EMI that ends before you retire and ₹10,000 of school fees: enter about ₹70,000 a month. Use today's prices; the tool adds inflation.">Spending in retirement</label>
+                                <div>
+                                    <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fc-spend" inputmode="decimal" autocomplete="off" /></div>
+                                    <div class="tw-seg rt-per" id="fc-sper" role="group" aria-label="Spending per"><button type="button" data-v="m">a month</button><button type="button" data-v="y">a year</button></div>
+                                </div>
+                                <span class="rt-echo" id="fc-spend-echo"></span>
+                                <p class="rt-h">What your household would spend if you retired today, at today's prices. Leave out loan EMIs that will be paid off and the savings you make today. Many people need 70–100% of what they spend now.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-infl" data-tip="How fast your costs rise, before and after you retire. At 6%, prices double in about 12 years, so ₹70,000 a month today becomes about ₹3 L a month in 25 years.">Inflation</label>
+                                <div class="rt-box"><input type="number" id="fc-infl" min="0" max="15" step="0.1" /><span class="u">% a year</span></div>
+                                <p class="rt-h">Prices in India have risen about 5–7% a year over the long run; the RBI's target is 4%. A retiree's own costs often rise faster.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fc-isd" data-tip="With inflation at 6% and 1.5 here, about two years in three fall between 4.5% and 7.5%, and 19 in 20 between 3% and 9%. 0 means the same inflation every year.">Inflation ups and downs</label>
+                                <div class="rt-box"><input type="number" id="fc-isd" min="0" max="6" step="0.1" /><span class="u">% SD</span></div>
+                                <p class="rt-h">How much inflation varies from year to year (standard deviation).</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fc-iphi" data-tip="Momentum in inflation. At 0.5, half of this year's surprise carries into next year. Runs of high inflation hurt more than the same inflation spread out, because spending jumps several years in a row.">Inflation persistence</label>
+                                <div class="rt-box"><input type="number" id="fc-iphi" min="0" max="0.9" step="0.05" /><span class="u">0–0.9</span></div>
+                                <p class="rt-h">0 means every year is independent. Higher values make high-inflation years come in runs, as they did in India in 2009–2013.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fc-health" data-tip="Example: a health insurance premium of ₹60,000 a year plus ₹30,000 of medicines and check-ups, at today's prices: enter 90,000. Leave at 0 if your spending already includes them.">Health costs, extra</label>
+                                <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fc-health" inputmode="decimal" autocomplete="off" /><span class="u">a year</span></div>
+                                <span class="rt-echo" id="fc-health-echo"></span>
+                                <p class="rt-h">Medical costs and insurance premiums in retirement not already counted in spending, at today's prices.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fc-hx" data-tip="Added to inflation, from today. At 6% inflation and 4 here, health costs rise 10% a year and double in about 7 years, so they can be much bigger by the time you retire.">Health costs rise faster by</label>
+                                <div class="rt-box"><input type="number" id="fc-hx" min="0" max="10" step="0.5" /><span class="u">% a year</span></div>
+                                <p class="rt-h">On top of inflation, from today. Medical costs in India have outpaced general inflation by several points a year.</p>
+                            </div>
+                        </section>
+
+                        <section class="tw-card" aria-labelledby="fc-h2">
+                            <p class="rt-kick">Step 2</p>
+                            <div class="rt-card-h"><h2 id="fc-h2">Income you will receive in retirement</h2></div>
+                            <p class="rt-h" style="margin:0 0 4px">Money coming in that pays part of your spending, so the fund has to pay less. Leave at 0 if none.</p>
+                            <div class="rt-f">
+                                <label for="fc-inc" data-tip="Enter it at today's prices. Rent you get today: enter today's rent. A pension or annuity fixed in rupees that starts later: convert it first. Example: ₹50,000 a month from 60 when you are 35 is about ₹11,650 at today's prices (₹50,000 ÷ 1.06 for each of the 25 years, at 6% inflation).">Pension, rental income or annuity</label>
+                                <div>
+                                    <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fc-inc" inputmode="decimal" autocomplete="off" /></div>
+                                    <div class="tw-seg rt-per" id="fc-iper" role="group" aria-label="Income per"><button type="button" data-v="m">a month</button><button type="button" data-v="y">a year</button></div>
+                                </div>
+                                <span class="rt-echo" id="fc-inc-echo"></span>
+                                <p class="rt-h">What you will receive, at today's value: a pension, rent from a property you let out, or an annuity. Rent or EMIs you pay are spending, not income.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-incage" data-tip="The age the first payment arrives. It counts only from your retirement age: rent you get before retiring is part of today's earnings, so add what you save of it to your SIP.">Income starts at age</label>
+                                <div class="rt-box"><input type="number" id="fc-incage" min="30" max="110" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                            </div>
+                            <div class="rt-f rt-wide">
+                                <label class="rt-check" data-tip="Ticked: the income keeps pace with prices every year, as rent usually does. Unticked: it stays the same number of rupees from the year it starts, so it buys less each year, as most pensions and annuities do."><input type="checkbox" id="fc-increal" /> <span>Rises with inflation <span class="tw-muted">(rental income usually does; most pensions and annuities are fixed)</span></span></label>
+                            </div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fc-h3">
+                            <p class="rt-kick">Step 3</p>
+                            <div class="rt-card-h"><h2 id="fc-h3" data-tip="Costs that come once rather than every year, from your retirement age on. Enter the age and the amount at today's prices; the tool raises it with inflation to that year. Example: a car at 65 costing ₹8 L today.">Big one-off expenses in retirement</h2></div>
+                            <p class="rt-h">A child's wedding, a car, home repairs: the age you expect to pay (from your retirement age on) and the amount at today's prices.</p>
+                            <div class="rt-lumps" id="fc-lumps"></div>
+                            <button type="button" class="rt-linkbtn" id="fc-lump-add"><i class="fa fa-plus" aria-hidden="true"></i> Add an expense</button>
+                        </section>
+
+                        <section class="tw-card" aria-labelledby="fc-h4">
+                            <p class="rt-kick"><span class="rt-pro">Step 4</span><span class="rt-simple-only">Step 3</span></p>
+                            <div class="rt-card-h"><h2 id="fc-h4" data-tip="The mix your fund will hold once you retire. More in shares usually grows faster over the long run but swings more from year to year. Try a few mixes and compare.">How the fund will be invested after you retire</h2></div>
+                            <div id="fc-alloc"></div>
+                        </section>
+
+                        <section class="tw-card" aria-labelledby="fc-h5">
+                            <p class="rt-kick"><span class="rt-pro">Step 5</span><span class="rt-simple-only">Step 4</span></p>
+                            <div class="rt-card-h"><h2 id="fc-h5">Your savings so far</h2></div>
+                            <div class="rt-f">
+                                <label for="fc-savings" data-tip="Today's value of what you have set aside. Example: ₹8 L in EPF + ₹6 L in mutual funds + ₹6 L in PPF: enter 20 L. It grows until you retire at the returns of the mix you choose below.">Saved for retirement</label>
+                                <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fc-savings" inputmode="decimal" autocomplete="off" /></div>
+                                <span class="rt-echo" id="fc-savings-echo"></span>
+                                <p class="rt-h">Mutual funds, EPF, PPF, NPS, shares and FDs set aside for retirement. Leave out the home you live in and money meant for other goals.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-sip" data-tip="Everything you put towards retirement each month. Example: ₹20,000 of mutual fund SIPs + ₹10,000 going into your EPF: enter 30,000.">Monthly SIP</label>
+                                <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fc-sip" inputmode="decimal" autocomplete="off" /><span class="u">a month</span></div>
+                                <span class="rt-echo" id="fc-sip-echo"></span>
+                                <p class="rt-h">What you invest for retirement each month, including your EPF and NPS contributions.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-stepup" data-tip="Raising the SIP as your pay grows makes a big difference over many years. Example: ₹30,000 a month raised 10% a year becomes about ₹2 L a month 20 years later.">Raise the SIP each year by</label>
+                                <div class="rt-box"><input type="number" id="fc-stepup" min="0" max="30" step="1" /><span class="u">% a year</span></div>
+                                <p class="rt-h">For example as your salary grows. 0 keeps the same SIP until you retire.</p>
+                            </div>
+                            <div class="rt-f rt-wide">
+                                <label for="fc-pmix" data-tip="Where your savings and SIP are invested until you retire. With many years to go, more in shares has usually grown faster, though with bigger swings along the way.">Invested until you retire in</label>
+                                <select class="rt-sel" id="fc-pmix"></select>
+                                <p class="rt-h" id="fc-pstats"></p>
+                            </div>
+                            <div id="fc-pown" hidden>
+                                <div class="rt-f">
+                                    <label for="fc-pret" data-tip="The steady yearly rate that would grow your money to the same end value (compound annual growth rate). Example: ₹1 L that grows to ₹2.16 L in 10 years has a CAGR of 8%.">Expected return (CAGR)</label>
+                                    <div class="rt-box"><input type="number" id="fc-pret" min="0" max="25" step="0.1" /><span class="u">% a yr</span></div>
+                                    <p class="rt-h">Long-run compound return of your savings, before fees and taxes.</p>
+                                </div>
+                                <div class="rt-f">
+                                    <label for="fc-pvol" data-tip="How far a typical year lands from the average. At 10% with 15% here, about two years in three fall between −5% and +25%; the rest are better or worse.">Ups and downs (volatility)</label>
+                                    <div class="rt-box"><input type="number" id="fc-pvol" min="0" max="60" step="0.5" /><span class="u">%</span></div>
+                                    <p class="rt-h">Standard deviation of yearly returns. FD-heavy: 2–5%; balanced: 8–11%; mostly shares: 15–20%.</p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fc-h6">
+                            <p class="rt-kick">Step 6</p>
+                            <div class="rt-card-h"><h2 id="fc-h6">Market settings</h2></div>
+                            <div class="rt-f rt-wide">
+                                <label for="fc-timing" data-tip="Taking a whole year's money out at the start means it misses that year's returns, so this is the cautious choice. Monthly is closest to real life.">When money is taken out in retirement</label>
+                                <select class="rt-sel" id="fc-timing">
+                                    <option value="start">At the start of each year (cautious)</option>
+                                    <option value="mid">Through the year, monthly</option>
+                                    <option value="end">At the end of each year (most optimistic)</option>
+                                </select>
+                            </div>
+                            <div class="rt-f">
+                                <span class="rt-l" data-tip="Normal: every year's returns come from the same bell curve. Fat tails: now and then a crash-like year, as real markets have, so the worst futures come out worse. Use it to stress-test your plan.">Markets</span>
+                                <div class="tw-seg" id="fc-tails" role="group" aria-label="Market model"><button type="button" data-v="normal">Normal</button><button type="button" data-v="fat">Fat tails</button></div>
+                                <p class="rt-h">Fat tails: 1 year in 10 is turbulent, with roughly twice the usual swings, as in 2008. Same average risk, more extreme years.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-drag" data-tip="A yearly cut from returns, before and after you retire. Example: a direct index fund costs about 0.2% a year and a regular fund 1–2%; tax at 30% on a 7% FD takes about 2% a year.">Fees and taxes</label>
+                                <div class="rt-box"><input type="number" id="fc-drag" min="0" max="5" step="0.05" /><span class="u">% a year</span></div>
+                                <p class="rt-h">Fund expense ratios plus tax on gains and interest, as a yearly drag on returns, before and after you retire.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-sims" data-tip="How many possible futures are tested. More give steadier answers but take a little longer; 5,000 is plenty for most uses.">Number of futures</label>
+                                <select class="rt-sel" id="fc-sims"><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fc-seed" data-tip="A starting number for the random draws. A different number gives a different, equally likely set of futures.">Random seed</label>
+                                <div class="rt-pair"><div class="rt-box"><input type="number" id="fc-seed" min="1" max="999999" step="1" /></div><button type="button" class="btn btn-default btn-sm" id="fc-redraw" style="margin:0">Re-draw</button></div>
+                                <p class="rt-h">The same seed always gives the same futures, so results move only when your inputs do. Re-draw to see how much the answer moves from sampling alone.</p>
+                            </div>
+                            <div class="rt-f">
+                                <span class="rt-l" data-tip="The shaded band on the charts. 10–90% holds 8 futures in 10; 5–95% holds 9 in 10, so it is wider.">Range on the chart</span>
+                                <div class="tw-seg" id="fc-band" role="group" aria-label="Range shown"><button type="button" data-v="10">10–90%</button><button type="button" data-v="5">5–95%</button></div>
+                            </div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fc-h7">
+                            <p class="rt-kick">Step 7</p>
+                            <div class="rt-card-h"><h2 id="fc-h7" data-tip="The long-run return and yearly ups and downs assumed for each kind of investment, and how they move together. They are estimates, not forecasts: change them to test your own view.">Return assumptions</h2></div>
+                            <div id="fc-cma"></div>
+                        </section>
+                    </div>
+
+                    <!-- ============ results ============ -->
+                    <div class="rt-col-out" id="rt-out" aria-live="polite">
+                        <section class="tw-card rt-err-card" id="fc-err" hidden><p></p></section>
+
+                        <div class="rt-dyn" id="fc-results">
+                            <section class="tw-card rt-hero" aria-labelledby="fc-hero-k">
+                                <p class="rt-kick" id="fc-hero-k">The fund you need at 60, in today's money</p>
+                                <div class="rt-big" id="fc-big">…</div>
+                                <div class="rt-alert" id="fc-alert" hidden></div>
+                                <p class="rt-lede" id="fc-lede"></p>
+                                <h3 class="rt-ladder-h">How sure do you want to be?</h3>
+                                <p class="rt-h">More certainty costs more. Pick a level: everything on this page follows it.</p>
+                                <div class="rt-ladder" id="fc-ladder" role="group" aria-label="Confidence level"></div>
+                                <div class="tw-tiles" id="fc-tiles"></div>
+                                <p class="rt-stat rt-pro" id="fc-stat"></p>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fc-c1h">
+                                <div class="rt-chart-h"><div><h2 id="fc-c1h">More money, more certainty</h2>
+                                    <p class="tw-sub" style="margin:0" id="fc-c1sub">Chance the money lasts to 90, by the fund you have at 60 (today's money).</p></div></div>
+                                <div class="rt-chart" id="fc-c1" role="img" aria-label="Chance the money lasts, by the size of the fund"></div>
+                                <p class="rt-note">The curve flattens at the top: each extra point of certainty costs more than the last, because it insures against ever rarer bad futures.</p>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fc-th">
+                                <div class="rt-hero-top">
+                                    <h2 id="fc-th" style="margin:0">Are your savings on track?</h2>
+                                    <span class="rt-verdict" id="fc-verdict"></span>
+                                </div>
+                                <p class="rt-lede" id="fc-tlede" style="margin-top:8px"></p>
+                                <div class="rt-fix" id="fc-fix" style="margin:0 0 12px"></div>
+                                <div class="tw-tiles" id="fc-ttiles"></div>
+                                <div class="rt-chart-h" style="margin-top:16px">
+                                    <div><h3 style="margin:0 0 2px;font-size:15px">Your savings until you retire</h3>
+                                        <p class="tw-sub" style="margin:0">In today's money, with the fund you need as a line.</p></div>
+                                </div>
+                                <div class="rt-legend" id="fc-c2leg"></div>
+                                <div class="rt-chart" id="fc-c2" role="img" aria-label="Range of savings by age, with the fund needed"></div>
+                                <p class="rt-note" id="fc-c2note"></p>
+                            </section>
+
+                            <section class="tw-card rt-pro" aria-labelledby="fc-rh">
+                                <h2 id="fc-rh">Compared with rules of thumb</h2>
+                                <p class="tw-sub">The fund needed at retirement, in today's money, by different methods.</p>
+                                <div class="tw-scroll"><table class="table rt-whatif" id="fc-rules"></table></div>
+                            </section>
+
+                            <section class="tw-card rt-pro" aria-labelledby="fc-qh">
+                                <h2 id="fc-qh">By level of certainty</h2>
+                                <p class="tw-sub">What each level needs. SIPs are monthly, from now until you retire.</p>
+                                <div class="tw-scroll"><table class="table rt-whatif rt-ctable" id="fc-ctable"></table></div>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fc-wh">
+                                <h2 id="fc-wh">What would change the answer</h2>
+                                <p class="tw-sub">Each row changes one thing and reruns the same futures.</p>
+                                <div class="tw-scroll"><table class="table rt-whatif" id="fc-whatif"></table></div>
+                            </section>
+
+                            <section class="tw-card rt-pro" aria-labelledby="fc-yh">
+                                <div class="rt-chart-h">
+                                    <div><h2 id="fc-yh">Year by year until you retire</h2>
+                                        <p class="tw-sub" style="margin:0">SIP and savings at the end of each year, in that year's rupees, with the typical value in today's money.</p></div>
+                                    <button type="button" class="btn btn-default btn-sm" id="fc-csv" style="margin:0"><i class="fa fa-download" aria-hidden="true"></i> Download CSV</button>
+                                </div>
+                                <div class="rt-ytable-wrap" style="margin-top:10px"><table class="table rt-ytable" id="fc-years"></table></div>
+                            </section>
+                        </div>
+
+                        <section class="tw-card">
+                            <details class="rt-method">
+                                <summary>How this works</summary>
+                                <h3>Thousands of futures instead of one guess</h3>
+                                <p>A simple calculator assumes your money earns the same return every year and prices rise at the same rate. Real markets do not behave like that: a crash early in retirement, while you are also withdrawing, does lasting damage even if markets recover later. So this tool runs your plan through thousands of futures. In each one, your savings and your retirement fund earn a different return every year, and prices rise at a different rate.</p>
+                                <h3>The fund you need</h3>
+                                <p>For every future, the tool works out exactly the smallest fund on the day you retire that pays your spending (rising with that future's inflation), extra health costs and one-off expenses, less any income you receive (pension, rental income, annuity), for every year up to your plan age. In a year when the income is more than the spending, the surplus is added to the fund. Lined up from smallest to largest, these give the range: the typical (median) future needs the middle figure; for a 90% chance, the tool takes the figure that is enough in 9 futures out of 10. Amounts in today's money remove inflation, so ₹1 Cr in today's money buys what ₹1 Cr buys now.</p>
+                                <h3>Are your savings on track?</h3>
+                                <p>Your current savings and SIP grow with the returns of the mix you hold until retirement; the SIP goes in through each year and rises by your step-up. The chance you get there counts the futures where your savings on the day you retire cover the fund that same future needs. The SIP and lump sum shown for a level of certainty are the smallest amounts that reach it.</p>
+                                <h3>Returns</h3>
+                                <p>Each asset class earns a random yearly return around its long-run return (CAGR) and volatility, drawn from a lognormal distribution so a year can never lose more than everything. Asset classes move together according to the correlation table. The money is rebalanced to your mix every year, and fees and taxes are taken off. With <i>fat tails</i>, 1 year in 10 is turbulent, with about twice the usual swings.</p>
+                                <h3>Compared with the old formula</h3>
+                                <p>This page used to divide first-year spending by (return − inflation). That is the fund that would last for ever at a steady return. It ignores both the plan age and the ups and downs of markets, so it can be far too high or, when returns barely beat inflation, impossible. The Detailed view shows it next to this tool's figures.</p>
+                                <h3>Limits</h3>
+                                <p>The assumptions are long-run estimates, not forecasts, and the future can be worse than any of them. Taxes are a flat yearly drag, not your actual tax bill. Spending is assumed to rise with inflation every year; to see how flexible spending helps, use <a href="/public/retirementfundlasting">How long will my money last?</a> (Detailed view). For information and education only; not investment advice.</p>
+                            </details>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="rt-sticky" id="rt-sticky"><span id="rt-sticky-t">Calculating…</span><a href="#rt-out">See results <i class="fa fa-angle-down" aria-hidden="true"></i></a></div>
             </div>
         </div>
-        <!-- /page content -->
 
-        <!-- footer content -->
         <div th:replace="fragments/publicfooter :: common-publicfooter" />
-        <!-- /footer content -->
     </div>
 </div>
 <script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
-<!-- Bootstrap -->
 <script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
-<!-- FastClick -->
-<script src="../../static/vendors/fastclick/lib/fastclick.js" th:src="@{/vendors/fastclick/lib/fastclick.js}"></script>
-<!-- NProgress -->
-<script src="../../static/vendors/nprogress/nprogress.js" th:src="@{/vendors/nprogress/nprogress.js}"></script>
-<!-- Custom Theme Scripts -->
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
-</body>s
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script src="../../static/custom/public/retirementengine.js" th:src="@{/custom/public/retirementengine.js(v=202612052100)}"></script>
+<script src="../../static/custom/public/retirementui.js" th:src="@{/custom/public/retirementui.js(v=202612052100)}"></script>
+<script src="../../static/custom/public/retirementfundcalculation.js" th:src="@{/custom/public/retirementfundcalculation.js(v=202612052100)}"></script>
+</body>
 </html>

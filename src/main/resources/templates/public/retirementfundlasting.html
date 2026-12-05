@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md">
+<link href="../../static/custom/public/retirement.css" th:href="@{/custom/public/retirement.css(v=202612052100)}" rel="stylesheet" />
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
+        <div th:replace="fragments/publictopnavigation :: common-publictopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="tw-page rt" id="rt" data-mode="simple">
+                <header class="tw-head">
+                    <h1>How long will my retirement fund last?</h1>
+                    <p>Your fund is tested against thousands of possible futures for markets and inflation. See how long the money lasts in a typical future, a bad one and a good one, and what would make it last longer.</p>
+                </header>
+
+                <div class="rt-toolbar">
+                    <div class="rt-toolbar-l">
+                        <div class="tw-seg" id="rt-mode" role="group" aria-label="Level of detail">
+                            <button type="button" data-v="simple">Simple</button><button type="button" data-v="pro">Detailed</button>
+                        </div>
+                        <span class="tw-muted">Detailed adds spending rules, market settings, return assumptions and year-by-year figures.</span>
+                    </div>
+                    <div class="rt-toolbar-l">
+                        <a class="rt-crosslink" id="rt-cross" href="/public/retirementfundcalculation">Not retired yet? How much do I need <i class="fa fa-angle-right" aria-hidden="true"></i></a>
+                        <button type="button" class="btn btn-default btn-sm" id="rt-share"><i class="fa fa-link" aria-hidden="true"></i> Copy link</button>
+                    </div>
+                </div>
+
+                <div class="rt-grid">
+                    <!-- ============ inputs ============ -->
+                    <div class="rt-col-in">
+                        <section class="tw-card" aria-labelledby="fl-h1">
+                            <p class="rt-kick">Step 1</p>
+                            <div class="rt-card-h"><h2 id="fl-h1">You and your fund</h2></div>
+                            <div class="rt-f">
+                                <label for="fl-age" data-tip="The age the fund starts paying your bills. Already retired? Enter your age today and what the fund is worth today. Example: retired at 58 and now 62: enter 62.">Your age</label>
+                                <div class="rt-box"><input type="number" id="fl-age" min="30" max="95" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                                <p class="rt-h">Your age when you start living off the fund (today, if you have retired).</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-plan" data-tip="The chance shown in the results is the chance your money lasts to this age. A later age is safer if you live long, but needs a bigger fund or lower spending.">Plan until age</label>
+                                <div class="rt-box"><input type="number" id="fl-plan" min="40" max="110" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                                <p class="rt-h">Plan for longer than you expect to live: 90 to 95 is a prudent age to plan for.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-corpus" data-tip="Add up what you will live off. Example: ₹40 L in mutual funds + ₹25 L in FDs + ₹35 L in EPF and PPF: enter 1 Cr. A flat you rent out counts through its rent in step 2, not here, unless you plan to sell it.">Retirement fund</label>
+                                <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fl-corpus" inputmode="decimal" autocomplete="off" /></div>
+                                <span class="rt-echo" id="fl-corpus-echo"></span>
+                                <p class="rt-h">Investments you will live off: mutual funds, FDs, PPF, EPF, bonds, cash. Leave out the home you live in. Type 3 Cr, 250 lakh or 85,00,000.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-spend" data-tip="Everything the household pays for in a normal year: groceries, bills, rent or EMIs you pay, fuel, help at home, travel, gifts. Example: ₹60,000 a month. Add big one-off costs in Detailed mode.">Spending</label>
+                                <div>
+                                    <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fl-spend" inputmode="decimal" autocomplete="off" /></div>
+                                    <div class="tw-seg rt-per" id="fl-sper" role="group" aria-label="Spending per"><button type="button" data-v="m">a month</button><button type="button" data-v="y">a year</button></div>
+                                </div>
+                                <span class="rt-echo" id="fl-spend-echo"></span>
+                                <p class="rt-h">Household spending in the first year, at today's prices. It rises with inflation every year after.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-infl" data-tip="How fast your costs rise each year. At 6%, prices double in about 12 years: ₹60,000 a month today becomes about ₹1.2 L a month. A higher figure makes the money run out sooner.">Inflation</label>
+                                <div class="rt-box"><input type="number" id="fl-infl" min="0" max="15" step="0.1" /><span class="u">% a year</span></div>
+                                <p class="rt-h">Prices in India have risen about 5–7% a year over the long run; the RBI's target is 4%. A retiree's own costs often rise faster.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fl-isd" data-tip="With inflation at 6% and 1.5 here, about two years in three fall between 4.5% and 7.5%, and 19 in 20 between 3% and 9%. 0 means the same inflation every year.">Inflation ups and downs</label>
+                                <div class="rt-box"><input type="number" id="fl-isd" min="0" max="6" step="0.1" /><span class="u">% SD</span></div>
+                                <p class="rt-h">How much inflation varies from year to year (standard deviation).</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fl-iphi" data-tip="Momentum in inflation. At 0.5, half of this year's surprise carries into next year. Runs of high inflation hurt more than the same inflation spread out, because spending jumps several years in a row.">Inflation persistence</label>
+                                <div class="rt-box"><input type="number" id="fl-iphi" min="0" max="0.9" step="0.05" /><span class="u">0–0.9</span></div>
+                                <p class="rt-h">0 means every year is independent. Higher values make high-inflation years come in runs, as they did in India in 2009–2013, which is harder on a fund.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fl-health" data-tip="Example: a health insurance premium of ₹60,000 a year plus ₹30,000 of medicines and check-ups: enter 90,000. Leave at 0 if your spending already includes them.">Health costs, extra</label>
+                                <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fl-health" inputmode="decimal" autocomplete="off" /><span class="u">a year</span></div>
+                                <span class="rt-echo" id="fl-health-echo"></span>
+                                <p class="rt-h">Medical costs and insurance premiums not already counted in spending, at today's prices.</p>
+                            </div>
+                            <div class="rt-f rt-pro">
+                                <label for="fl-hx" data-tip="Added to inflation. At 6% inflation and 4 here, health costs rise 10% a year and double in about 7 years.">Health costs rise faster by</label>
+                                <div class="rt-box"><input type="number" id="fl-hx" min="0" max="10" step="0.5" /><span class="u">% a year</span></div>
+                                <p class="rt-h">On top of inflation. Medical costs in India have outpaced general inflation by several points a year.</p>
+                            </div>
+                        </section>
+
+                        <section class="tw-card" aria-labelledby="fl-h2">
+                            <p class="rt-kick">Step 2</p>
+                            <div class="rt-card-h"><h2 id="fl-h2">Income you will receive</h2></div>
+                            <p class="rt-h" style="margin:0 0 4px">Money coming in that pays part of your spending, so the fund has to pay less. Leave at 0 if none.</p>
+                            <div class="rt-f">
+                                <label for="fl-inc" data-tip="Enter it at today's prices. If you already receive it, enter today's amount. If it starts later and is fixed in rupees, like most annuities, convert it first. Example: ₹40,000 a month from 65 when you are 60 is about ₹30,000 at today's prices (₹40,000 ÷ 1.06 for each of the 5 years, at 6% inflation).">Pension, rental income or annuity</label>
+                                <div>
+                                    <div class="rt-box rt-rupee"><span class="p">₹</span><input type="text" id="fl-inc" inputmode="decimal" autocomplete="off" /></div>
+                                    <div class="tw-seg rt-per" id="fl-iper" role="group" aria-label="Income per"><button type="button" data-v="m">a month</button><button type="button" data-v="y">a year</button></div>
+                                </div>
+                                <span class="rt-echo" id="fl-inc-echo"></span>
+                                <p class="rt-h">What you receive, at today's value: a pension, rent from a property you let out, or an annuity. Rent or EMIs you pay are spending, not income.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-incage" data-tip="The age the first payment arrives. If it has already started, enter your age today. Example: an annuity that starts paying at 65.">Income starts at age</label>
+                                <div class="rt-box"><input type="number" id="fl-incage" min="30" max="110" step="1" inputmode="numeric" /><span class="u">years</span></div>
+                            </div>
+                            <div class="rt-f rt-wide">
+                                <label class="rt-check" data-tip="Ticked: the income keeps pace with prices every year, as rent usually does. Unticked: it stays the same number of rupees from the year it starts, so it buys less each year, as most pensions and annuities do."><input type="checkbox" id="fl-increal" /> <span>Rises with inflation <span class="tw-muted">(rental income usually does; most pensions and annuities are fixed)</span></span></label>
+                            </div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fl-h3">
+                            <p class="rt-kick">Step 3</p>
+                            <div class="rt-card-h"><h2 id="fl-h3" data-tip="Costs that come once rather than every year. Enter the age you expect to pay and the amount at today's prices; the tool raises it with inflation to that year. Example: a car at 65 costing ₹8 L today.">Big one-off expenses</h2></div>
+                            <p class="rt-h">A child's wedding, a car, home repairs: the age you expect to pay and the amount at today's prices.</p>
+                            <div class="rt-lumps" id="fl-lumps"></div>
+                            <button type="button" class="rt-linkbtn" id="fl-lump-add"><i class="fa fa-plus" aria-hidden="true"></i> Add an expense</button>
+                        </section>
+
+                        <section class="tw-card" aria-labelledby="fl-h4">
+                            <p class="rt-kick"><span class="rt-pro">Step 4</span><span class="rt-simple-only">Step 3</span></p>
+                            <div class="rt-card-h"><h2 id="fl-h4" data-tip="Pick a ready-made mix, or set your own share for each kind of investment. More in shares usually grows faster over the long run but swings more from year to year. Try a few mixes and compare.">How the fund is invested</h2></div>
+                            <div id="fl-alloc"></div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fl-h5">
+                            <p class="rt-kick">Step 5</p>
+                            <div class="rt-card-h"><h2 id="fl-h5">Spending rule and market settings</h2></div>
+                            <div class="rt-f rt-wide">
+                                <label for="fl-rule" data-tip="Fixed: spending rises with inflation every year, whatever markets do. Flexible: after a year in which the fund lost money, spending skips its inflation raise. Guardrails: spending is cut 10% when withdrawals grow large next to the fund, and raised 10% when the fund has grown well.">Spending rule</label>
+                                <select class="rt-sel" id="fl-rule">
+                                    <option value="fixed">Fixed: spending rises with inflation every year</option>
+                                    <option value="skip">Flexible: no inflation raise in the year after a loss</option>
+                                    <option value="guard">Guardrails: cut or raise spending by 10% when the withdrawal rate drifts 20% from where it started</option>
+                                </select>
+                                <p class="rt-h">Retirees who can tighten their belts in bad years make their money last much longer. Guardrails never cut below 75% of planned spending.</p>
+                            </div>
+                            <div class="rt-f rt-wide">
+                                <label for="fl-timing" data-tip="Taking a whole year's money out at the start means it misses that year's returns, so this is the cautious choice. Monthly is closest to real life.">When money is taken out</label>
+                                <select class="rt-sel" id="fl-timing">
+                                    <option value="start">At the start of each year (cautious)</option>
+                                    <option value="mid">Through the year, monthly</option>
+                                    <option value="end">At the end of each year (most optimistic)</option>
+                                </select>
+                            </div>
+                            <div class="rt-f">
+                                <span class="rt-l" data-tip="Normal: every year's returns come from the same bell curve. Fat tails: now and then a crash-like year, as real markets have, so the worst futures come out worse. Use it to stress-test your plan.">Markets</span>
+                                <div class="tw-seg" id="fl-tails" role="group" aria-label="Market model"><button type="button" data-v="normal">Normal</button><button type="button" data-v="fat">Fat tails</button></div>
+                                <p class="rt-h">Fat tails: 1 year in 10 is turbulent, with roughly twice the usual swings, as in 2008. Same average risk, more extreme years.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-drag" data-tip="A yearly cut from returns. Example: a direct index fund costs about 0.2% a year and a regular fund 1–2%; tax at 30% on a 7% FD takes about 2% a year.">Fees and taxes</label>
+                                <div class="rt-box"><input type="number" id="fl-drag" min="0" max="5" step="0.05" /><span class="u">% a year</span></div>
+                                <p class="rt-h">Fund expense ratios plus tax on gains and interest, as a yearly drag on returns.</p>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-sims" data-tip="How many possible futures are tested. More give steadier answers but take a little longer; 5,000 is plenty for most uses.">Number of futures</label>
+                                <select class="rt-sel" id="fl-sims"><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select>
+                            </div>
+                            <div class="rt-f">
+                                <label for="fl-seed" data-tip="A starting number for the random draws. A different number gives a different, equally likely set of futures.">Random seed</label>
+                                <div class="rt-pair"><div class="rt-box"><input type="number" id="fl-seed" min="1" max="999999" step="1" /></div><button type="button" class="btn btn-default btn-sm" id="fl-redraw" style="margin:0">Re-draw</button></div>
+                                <p class="rt-h">The same seed always gives the same futures, so results move only when your inputs do. Re-draw to see how much the answer moves from sampling alone.</p>
+                            </div>
+                            <div class="rt-f">
+                                <span class="rt-l" data-tip="The shaded band on the charts. 10–90% holds 8 futures in 10; 5–95% holds 9 in 10, so it is wider.">Range on the chart</span>
+                                <div class="tw-seg" id="fl-band" role="group" aria-label="Range shown"><button type="button" data-v="10">10–90%</button><button type="button" data-v="5">5–95%</button></div>
+                            </div>
+                        </section>
+
+                        <section class="tw-card rt-pro" aria-labelledby="fl-h6">
+                            <p class="rt-kick">Step 6</p>
+                            <div class="rt-card-h"><h2 id="fl-h6" data-tip="The long-run return and yearly ups and downs assumed for each kind of investment, and how they move together. They are estimates, not forecasts: change them to test your own view.">Return assumptions</h2></div>
+                            <div id="fl-cma"></div>
+                        </section>
+                    </div>
+
+                    <!-- ============ results ============ -->
+                    <div class="rt-col-out" id="rt-out" aria-live="polite">
+                        <section class="tw-card rt-err-card" id="fl-err" hidden><p></p></section>
+
+                        <div class="rt-dyn" id="fl-results">
+                            <section class="tw-card rt-hero" id="fl-hero" aria-labelledby="fl-hero-k">
+                                <div class="rt-hero-top">
+                                    <p class="rt-kick" id="fl-hero-k">In a typical future, your money lasts until</p>
+                                    <span class="rt-verdict" id="fl-verdict"></span>
+                                </div>
+                                <div class="rt-big" id="fl-big">…</div>
+                                <div class="rt-alert" id="fl-alert" hidden></div>
+                                <p class="rt-lede" id="fl-lede"></p>
+                                <div class="tw-tiles" id="fl-tiles"></div>
+                                <div class="rt-fix" id="fl-fix"></div>
+                                <p class="rt-stat rt-pro" id="fl-stat"></p>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fl-c1h">
+                                <div class="rt-chart-h"><div><h2 id="fl-c1h">Chance your money is still there</h2>
+                                    <p class="tw-sub" style="margin:0">Share of futures in which the fund still pays for every year up to each age.</p></div></div>
+                                <div class="rt-chart" id="fl-c1" role="img" aria-label="Chance the money lasts to each age"></div>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fl-c2h">
+                                <div class="rt-chart-h">
+                                    <div><h2 id="fl-c2h">Your fund over the years</h2>
+                                        <p class="tw-sub" style="margin:0" id="fl-c2sub">What is left at the end of each year.</p></div>
+                                    <div class="tw-seg" id="fl-view" role="group" aria-label="Show amounts in"><button type="button" data-v="real">Today's ₹</button><button type="button" data-v="nominal">Future ₹</button></div>
+                                </div>
+                                <div class="rt-legend" id="fl-c2leg"></div>
+                                <div class="rt-chart" id="fl-c2" role="img" aria-label="Range of fund values by age"></div>
+                                <p class="rt-note" id="fl-c2note"></p>
+                            </section>
+
+                            <section class="tw-card" aria-labelledby="fl-wh">
+                                <h2 id="fl-wh">What would change the answer</h2>
+                                <p class="tw-sub">Each row changes one thing and reruns the same futures.</p>
+                                <div class="tw-scroll"><table class="table rt-whatif" id="fl-whatif"></table></div>
+                            </section>
+
+                            <section class="tw-card rt-pro" aria-labelledby="fl-yh">
+                                <div class="rt-chart-h">
+                                    <div><h2 id="fl-yh">Year by year</h2>
+                                        <p class="tw-sub" style="margin:0">Typical (median) amounts in each year's rupees, with the range of the fund at year end. <i>From the fund</i> counts only the futures where money is left.</p></div>
+                                    <button type="button" class="btn btn-default btn-sm" id="fl-csv" style="margin:0"><i class="fa fa-download" aria-hidden="true"></i> Download CSV</button>
+                                </div>
+                                <div class="rt-ytable-wrap" style="margin-top:10px"><table class="table rt-ytable" id="fl-years"></table></div>
+                            </section>
+                        </div>
+
+                        <section class="tw-card">
+                            <details class="rt-method">
+                                <summary>How this works</summary>
+                                <h3>Thousands of futures instead of one guess</h3>
+                                <p>A simple calculator assumes your fund earns the same return every year. Real markets do not: a crash early in retirement, while you are also withdrawing, does lasting damage even if markets recover later. So this tool runs your plan through thousands of futures. In each one the fund earns a different return every year and prices rise at a different rate. The chance your money lasts to an age is the share of futures that still pay for every year up to that age.</p>
+                                <h3>Reading the results</h3>
+                                <ul>
+                                    <li><b>Typical</b> is the median future: half do better, half worse.</li>
+                                    <li><b>Bad market (1 in 10)</b> is the 10th percentile: only 1 future in 10 does worse.</li>
+                                    <li><b>Good market</b> is the 90th percentile. The shaded bands hold the middle half and 8 in 10 of all futures.</li>
+                                    <li><b>Steady returns</b> is the fund if it earned its expected return every single year, which is what a simple calculator shows.</li>
+                                </ul>
+                                <h3>Returns</h3>
+                                <p>Each asset class earns a random yearly return around its long-run return (CAGR) and volatility, drawn from a lognormal distribution so a year can never lose more than everything. Asset classes move together according to the correlation table (shares with shares, gold often against them). The fund is rebalanced to your mix every year, and fees and taxes are taken off. With <i>fat tails</i>, 1 year in 10 is turbulent with about twice the usual swings, giving more crashes and booms at the same average risk.</p>
+                                <h3>Inflation and spending</h3>
+                                <p>Inflation varies around its long-run average each year and, with persistence, high-inflation years tend to cluster. Your spending rises by each year's inflation; extra health costs rise faster; one-off expenses are added at today's prices. Income you receive (pension, rental income, annuity) is taken off what the fund has to pay, and in a year when it is more than your spending, the surplus is added to the fund. By default money is taken out at the start of each year, the cautious choice.</p>
+                                <h3>The 90% figures</h3>
+                                <p>For every future, the tool works out exactly the largest first-year spending, and the smallest starting fund, that would pay for every year up to your plan age in that future. The figure for a 90% chance is the level that works in 9 futures out of 10. These assume spending that rises with inflation every year.</p>
+                                <h3>Limits</h3>
+                                <p>The assumptions are long-run estimates, not forecasts, and the future can be worse than any of them. Taxes are a flat yearly drag, not your actual tax bill. The tool does not know your health or how long you will live, so it plans to the age you choose. For information and education only; not investment advice.</p>
+                            </details>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="rt-sticky" id="rt-sticky"><span id="rt-sticky-t">Calculating…</span><a href="#rt-out">See results <i class="fa fa-angle-down" aria-hidden="true"></i></a></div>
+            </div>
+        </div>
+
+        <div th:replace="fragments/publicfooter :: common-publicfooter" />
+    </div>
+</div>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script src="../../static/custom/public/retirementengine.js" th:src="@{/custom/public/retirementengine.js(v=202612052100)}"></script>
+<script src="../../static/custom/public/retirementui.js" th:src="@{/custom/public/retirementui.js(v=202612052100)}"></script>
+<script src="../../static/custom/public/retirementfundlasting.js" th:src="@{/custom/public/retirementfundlasting.js(v=202612052100)}"></script>
+</body>
+</html>

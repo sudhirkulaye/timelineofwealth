@@ -344,8 +344,20 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/retirementfundcalculation - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Retirement Fund Calculation");
+        model.addAttribute("title", "Retirement fund calculator: how much do I need?");
+        model.addAttribute("description", "How much money you need on the day you retire, as a range from thousands of simulated futures "
+                + "for markets and inflation, with returns from your investment mix and the monthly SIP that gets you there.");
         return "public/retirementfundcalculation";
+    }
+
+    /** How long a retirement fund lasts: Monte Carlo simulation run in the browser (custom/public/retirementengine.js). */
+    @RequestMapping(value = "/public/retirementfundlasting")
+    public String retirementFundLasting(HttpServletRequest request, Model model){
+        logger.debug("Visited /public/retirementfundlasting - " + request.getRemoteAddr());
+        model.addAttribute("title", "How long will my retirement fund last?");
+        model.addAttribute("description", "Test a retirement fund against thousands of simulated futures for markets and inflation: "
+                + "how long the money lasts in a typical, a bad and a good future, with returns from your investment mix.");
+        return "public/retirementfundlasting";
     }
 
     @RequestMapping(value = "/public/indexreturnstats")
