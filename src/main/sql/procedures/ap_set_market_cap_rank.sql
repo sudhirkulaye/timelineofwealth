@@ -1,4 +1,5 @@
 DROP PROCEDURE IF EXISTS ap_set_market_cap_rank;
+DELIMITER $$
 CREATE PROCEDURE ap_set_market_cap_rank(
    IN pi_date_today       DATE,
    IN pi_date_prior   DATE)
@@ -26,4 +27,5 @@ BEGIN
 
    END WHILE;
    commit;
-END
+END$$
+DELIMITER ;

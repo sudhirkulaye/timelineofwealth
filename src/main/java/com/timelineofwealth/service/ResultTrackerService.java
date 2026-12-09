@@ -124,7 +124,7 @@ public class ResultTrackerService {
     private void setCellValuePreserveFormat(Cell cell, Object value) {
         try {
             if (value == null) {
-                cell.setCellValue(Cell.CELL_TYPE_BLANK);
+                cell.setCellType(CellType.BLANK);  // was setCellValue(CELL_TYPE_BLANK), which wrote the number 3
                 return;
             }
 

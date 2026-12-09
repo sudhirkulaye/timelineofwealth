@@ -1,6 +1,11 @@
+-- All stored procedures of timelineofwealth, generated from the files in this folder (one file per procedure).
+-- Run the whole file in MySQL Workbench, or: python ../patches/20261209_eod_fixes/apply_sql.py all_procedures.sql
+-- Check the database against the files: python check_procs_in_sync.py
+
+DROP PROCEDURE IF EXISTS ap_calculate_irr;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_calculate_irr`(INOUT out_irr DECIMAL(20, 4),
-                                                   IN  in_memberid INT,
+CREATE PROCEDURE ap_calculate_irr(INOUT out_irr DECIMAL(20, 4), 
+                                                   IN  in_memberid INT, 
                                                    IN  in_portfolioid INT,
                                                    IN  in_min_date DATE)
 proc_label:
@@ -35,35 +40,35 @@ BEGIN
   SET i            = 0;
 
   SET LastRate     = Rate;
-
-  SELECT count(1)
+  
+  SELECT count(1) 
   INTO var_count
   FROM temp_irr_calculation
   WHERE  memberid = in_memberid
   AND portfolioid = in_portfolioid;
-
+  
   IF var_count = 2 THEN
-      SELECT cashflow
+      SELECT cashflow 
       INTO var_min_date_value
       FROM temp_irr_calculation
       WHERE  memberid = in_memberid
       AND portfolioid = in_portfolioid
       AND date = in_min_date;
-
+      
       SELECT cashflow, date
       INTO var_today_value, var_date
       FROM temp_irr_calculation
       WHERE  memberid = in_memberid
       AND portfolioid = in_portfolioid
       AND date != in_min_date;
-
+      
       SET var_absolute_return = abs(var_today_value/var_min_date_value);
       SET var_holding_period = ROUND((DATEDIFF(var_date, in_min_date) / 365.25), 4);
       SET Rate = round(((var_absolute_return-1)/var_holding_period),4);
-
+      
       SET LastRate     = Rate;
       SET out_irr      = 1 + LastRate;
-
+      
       leave proc_label;
   END IF;
 
@@ -110,8 +115,9 @@ BEGIN
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_benchmark_returns;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_benchmark_returns`( /*
+CREATE PROCEDURE ap_process_benchmark_returns( /*
     IN pi_memberid   INT,
     IN pi_portfolioid    INT*/
 )
@@ -131,16 +137,17 @@ BEGIN
   SELECT benchmarkid, benchmark_name, date_last_returns_process, is_mutual_fund
   FROM  benchmark
   ORDER BY benchmarkid;
-
+   
   DECLARE CONTINUE HANDLER
   FOR NOT FOUND
     SET var_finished = 1;
 
   SET SQL_SAFE_UPDATES = 0;
-
+  
+  SET @eod_step = 'ap_process_benchmark_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_benchmark_returns: Begin');
-
+  
   SELECT date_today, YEAR(date_today), date_start_current_month, date_start_current_quarter, date_start_current_fin_year
   INTO   var_date_today, var_curr_year, var_date_start_current_month, var_date_start_current_quarter,
          var_date_start_current_fin_year
@@ -153,35 +160,35 @@ BEGIN
   SET var_date_3_yr_before = date_sub(var_date_today, INTERVAL 36 MONTH);
   SET var_date_5_yr_before = date_sub(var_date_today, INTERVAL 60 MONTH);
   SET var_date_10_yr_before = date_sub(var_date_today, INTERVAL 120 MONTH);
-
+  
   INSERT INTO benchmark_twrr_summary
     SELECT benchmarkid, var_date_today, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	FROM   benchmark b
     WHERE  benchmarkid NOT IN (SELECT benchmarkid FROM benchmark_twrr_summary);
-
+  
   OPEN benchmark_cursor;
 
   SET var_finished     = 0;
-
+  
  FETCH_DATA:
   LOOP
     FETCH benchmark_cursor INTO var_benchmarkid, var_benchmark_name, var_date_last_returns_process, var_is_mutual_fund;
-
+    
     IF var_finished = 1
     THEN
       LEAVE FETCH_DATA;
     END IF;
-
+    
     IF (var_is_mutual_fund = 'No') THEN
 		SELECT max(date) INTO var_max_upload_date
         FROM index_valuation
         WHERE ticker = var_benchmark_name;
-
+            
         IF(var_max_upload_date > var_date_last_returns_process) THEN
 			SET var_year = YEAR(var_date_last_returns_process);
             SET var_month = MONTH(var_date_last_returns_process);
 
-			SELECT count(1) INTO var_count
+			SELECT count(1) INTO var_count 
             FROM benchmark_twrr_monthly
             WHERE benchmarkid = var_benchmarkid
             AND year = var_year;
@@ -191,40 +198,40 @@ BEGIN
                 INTO var_date_last_returns_process
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name;
-
+                
                 SELECT value INTO var_value_last
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name
                 AND date = var_date_last_returns_process;
-
+                
                 SET var_year = YEAR(var_date_last_returns_process);
                 SET var_month = MONTH(var_date_last_returns_process);
-
+                
                 UPDATE benchmark SET date_last_returns_process = var_date_last_returns_process
                 WHERE benchmarkid = var_benchmarkid;
-
+                
                 DELETE FROM benchmark_twrr_monthly WHERE benchmarkid = var_benchmarkid;
                 INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             END IF;
-
+            
             IF (var_value_last = 0) THEN -- In normal case when to find last end of month date
                 SELECT count(1) INTO var_count
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name
-                AND date = (SELECT MAX(date)
-                            FROM index_valuation
-                            WHERE ticker = var_benchmark_name
+                AND date = (SELECT MAX(date) 
+                            FROM index_valuation 
+                            WHERE ticker = var_benchmark_name 
                             AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
-
+            
                 IF (var_count != 0) THEN
 					SELECT value INTO var_value_last
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MAX(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MAX(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
@@ -232,45 +239,45 @@ BEGIN
 					SELECT value INTO var_value_last
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MIN(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MIN(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = MONTH(var_date_last_returns_process)
 								AND YEAR(date) = YEAR(var_date_last_returns_process)
 								AND date <= var_date_last_returns_process);
                 END IF;
-
+                
             END IF;
-
+            
 			WHILE (var_year <= YEAR(var_max_upload_date))
 			DO
 				IF (var_year <> YEAR(var_date_last_returns_process)) THEN
 					SET var_month = 1;
 				END IF;
-
-                SELECT count(1) INTO var_count
-                FROM benchmark_twrr_monthly
+                
+                SELECT count(1) INTO var_count 
+                FROM benchmark_twrr_monthly 
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 IF (var_count = 0) THEN
 					INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 END IF;
-
+                
                 WHILE var_month <= 12
                 DO
 					SELECT value INTO var_value
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MAX(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MAX(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = var_month
 								AND YEAR(date) = var_year);
-
+                                
                     SET var_monthly_return = ROUND((var_value / var_value_last), 5) - 1;
                     SET var_value_last = var_value;
-
+                    
                     CASE
 						WHEN var_month = 1 THEN
 							UPDATE benchmark_twrr_monthly
@@ -396,7 +403,7 @@ BEGIN
                     SET var_monthly_return = 0.0000;
 					SET var_month = var_month + 1;
                 END WHILE;
-
+                
 				UPDATE benchmark_twrr_monthly
 				SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -411,16 +418,16 @@ BEGIN
 
 				UPDATE benchmark_twrr_monthly a
 				SET    a.returns_calendar_year = ((returns_mar_ending_quarter + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1;
-
-				SELECT count(1) INTO var_count
+                
+				SELECT count(1) INTO var_count 
                 FROM benchmark_twrr_monthly
                 WHERE benchmarkid = var_benchmarkid
                 AND year = (var_year - 1);
                 IF (var_count = 1) THEN
 					SET var_return_temp = 0.0000;
-                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
+                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1 
                     INTO var_return_temp
-                    FROM benchmark_twrr_monthly
+                    FROM benchmark_twrr_monthly 
                     WHERE benchmarkid = var_benchmarkid
                     AND year = (var_year - 1);
 					UPDATE benchmark_twrr_monthly
@@ -428,26 +435,26 @@ BEGIN
 					WHERE  benchmarkid = var_benchmarkid
                     AND year = var_year;
                 END IF;
-
+                
                 UPDATE benchmark_twrr_monthly
                 SET    returns_fin_year = ((returns_fin_year + 1)*(returns_mar_ending_quarter + 1)) - 1
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 SET var_year = var_year + 1;
-
+                
 			END WHILE;
         END IF;
 	ELSE -- Mutual Funds
 		SELECT max(date) INTO var_max_upload_date
         FROM mutual_fund_nav_history
         WHERE scheme_code = var_benchmarkid;
-
+            
         IF(var_max_upload_date > var_date_last_returns_process) THEN
 			SET var_year = YEAR(var_date_last_returns_process);
             SET var_month = MONTH(var_date_last_returns_process);
 
-			SELECT count(1) INTO var_count
+			SELECT count(1) INTO var_count 
             FROM benchmark_twrr_monthly
             WHERE benchmarkid = var_benchmarkid
             AND year = var_year;
@@ -457,40 +464,40 @@ BEGIN
                 INTO var_date_last_returns_process
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid;
-
+                
                 SELECT nav INTO var_value_last
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid
                 AND date = var_date_last_returns_process;
-
+                
                 SET var_year = YEAR(var_date_last_returns_process);
                 SET var_month = MONTH(var_date_last_returns_process);
-
+                
                 UPDATE benchmark SET date_last_returns_process = var_date_last_returns_process
                 WHERE benchmarkid = var_benchmarkid;
-
+                
                 DELETE FROM benchmark_twrr_monthly WHERE benchmarkid = var_benchmarkid;
                 INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             END IF;
-
+            
             IF (var_value_last = 0) THEN
                 SELECT count(1) INTO var_count
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid
-                AND date = (SELECT MAX(date)
-                            FROM mutual_fund_nav_history
-                            WHERE scheme_code = var_benchmarkid
+                AND date = (SELECT MAX(date) 
+                            FROM mutual_fund_nav_history 
+                            WHERE scheme_code = var_benchmarkid 
                             AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
-
+            
                 IF (var_count != 0) THEN
 					SELECT nav INTO var_value_last
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MAX(date)
-								FROM mutual_fund_nav_history
-								WHERE scheme_code = var_benchmarkid
+					AND date = (SELECT MAX(date) 
+								FROM mutual_fund_nav_history 
+								WHERE scheme_code = var_benchmarkid 
 								AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
@@ -498,45 +505,45 @@ BEGIN
 					SELECT nav INTO var_value_last
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MIN(date)
-								FROM mutual_fund_nav_history
-								WHERE scheme_code = var_benchmarkid
+					AND date = (SELECT MIN(date) 
+								FROM mutual_fund_nav_history 
+								WHERE scheme_code = var_benchmarkid 
 								AND MONTH(date) = MONTH(var_date_last_returns_process)
 								AND YEAR(date) = YEAR(var_date_last_returns_process)
 								AND date <= var_date_last_returns_process);
                 END IF;
-
+                
             END IF;
-
+            
 			WHILE (var_year <= YEAR(var_max_upload_date))
 			DO
 				IF (var_year <> YEAR(var_date_last_returns_process)) THEN
 					SET var_month = 1;
 				END IF;
-
-                SELECT count(1) INTO var_count
-                FROM benchmark_twrr_monthly
+                
+                SELECT count(1) INTO var_count 
+                FROM benchmark_twrr_monthly 
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 IF (var_count = 0) THEN
 					INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 END IF;
-
+                
                 WHILE var_month <= 12
                 DO
 					SELECT nav INTO var_value
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MAX(date)
-								FROM mutual_fund_nav_history
+					AND date = (SELECT MAX(date) 
+								FROM mutual_fund_nav_history 
 								WHERE scheme_code = var_benchmarkid
 								AND MONTH(date) = var_month
 								AND YEAR(date) = var_year);
-
+                                
                     SET var_monthly_return = ROUND((var_value / var_value_last), 5) - 1;
                     SET var_value_last = var_value;
-
+                    
                     CASE
 						WHEN var_month = 1 THEN
 							UPDATE benchmark_twrr_monthly
@@ -662,7 +669,7 @@ BEGIN
                     SET var_monthly_return = 0.0000;
 					SET var_month = var_month + 1;
                 END WHILE;
-
+                
 				UPDATE benchmark_twrr_monthly
 				SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -677,19 +684,19 @@ BEGIN
 
 				UPDATE benchmark_twrr_monthly a
 				SET    a.returns_calendar_year = ((returns_mar_ending_quarter + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1;
-
+                
  --  INSERT INTO log_table
  -- VALUES      (now(), concat('ap_process_benchmark_returns 2 MF: ', ' var_benchmarkid ', var_benchmarkid, ' var_year ', var_year));
-
-				SELECT count(1) INTO var_count
+  
+				SELECT count(1) INTO var_count 
                 FROM benchmark_twrr_monthly
                 WHERE benchmarkid = var_benchmarkid
                 AND year = (var_year - 1);
                 IF (var_count = 1) THEN
 					SET var_return_temp = 0.0000;
-                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
+                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1 
                     INTO var_return_temp
-                    FROM benchmark_twrr_monthly
+                    FROM benchmark_twrr_monthly 
                     WHERE benchmarkid = var_benchmarkid
                     AND year = (var_year - 1);
 					UPDATE benchmark_twrr_monthly
@@ -701,9 +708,9 @@ BEGIN
                 SET    returns_fin_year = ((returns_fin_year + 1)*(returns_mar_ending_quarter + 1)) - 1
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 SET var_year = var_year + 1;
-
+                
 			END WHILE;
         END IF;
     END IF;
@@ -712,7 +719,7 @@ BEGIN
   END LOOP FETCH_DATA;
 
   CLOSE benchmark_cursor;
-
+  
   UPDATE benchmark_twrr_monthly
   SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -732,7 +739,7 @@ BEGIN
   SET    returns_twrr_ytd = b.returns_calendar_year
   WHERE  a.benchmarkid = b.benchmarkid
   AND b.year = var_curr_year;
-
+  
   -- new script
   CASE
     WHEN (MONTH(var_date_today) = 1) -- Jan month
@@ -773,7 +780,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_feb + 1)*(returns_mar + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -784,7 +791,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -804,7 +811,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_feb + 1)*(returns_mar + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 2) -- Feb month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -843,7 +850,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_mar + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -854,27 +861,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_mar + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 3) -- Mar month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -907,7 +914,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -944,7 +951,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 4) -- Apr month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -983,7 +990,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_may + 1)*(returns_jun + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -994,7 +1001,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -1053,7 +1060,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1084,7 +1091,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 6) -- Jun month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1118,13 +1125,13 @@ BEGIN
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
 
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1135,17 +1142,17 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -1155,7 +1162,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 7) -- Jul month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1181,20 +1188,20 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 2);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
-      AND b.year = (var_curr_year - 3);
+      AND b.year = (var_curr_year - 3);      
 
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1205,27 +1212,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 8) -- Aug month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1264,7 +1271,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1275,27 +1282,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 9) -- Sep month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1313,7 +1320,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ytd + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 1);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_two_year = ((returns_twrr_two_year + 1)*(returns_dec_ending_quarter + 1)) - 1,
              returns_twrr_three_year = ((returns_twrr_three_year + 1)* (returns_calendar_year + 1)) - 1,
@@ -1334,7 +1341,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
@@ -1345,27 +1352,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 10) -- Oct month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1404,7 +1411,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_nov + 1)*(returns_dec + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1415,27 +1422,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_nov + 1)*(returns_dec + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 11) -- Nov month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1461,7 +1468,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 2);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_dec + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
@@ -1474,7 +1481,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1485,27 +1492,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 12) -- Dec month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1523,7 +1530,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ytd + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 1);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
@@ -1536,7 +1543,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -1546,34 +1553,34 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 5);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
   END CASE;
-
+  
   UPDATE benchmark_twrr_summary a SET returns_twrr_two_year = POWER((1 +  returns_twrr_two_year), 0.5) - 1 WHERE returns_twrr_two_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_three_year = POWER((1 +  returns_twrr_three_year), (1/3)) - 1 WHERE returns_twrr_three_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_five_year = POWER((1 +  returns_twrr_five_year), 0.2) - 1 WHERE returns_twrr_five_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_ten_year = POWER((1 +  returns_twrr_ten_year), 0.1) - 1 WHERE returns_twrr_ten_year <> 0;
-
+  
   IF (MONTH(var_date_today) > 3)
   THEN
     UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1594,21 +1601,33 @@ BEGIN
     SET    returns_twrr_since_fin_year = ((returns_twrr_since_fin_year + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
     WHERE  a.benchmarkid = b.benchmarkid AND b.year = (var_curr_year - 1);
   END IF;
-
+  
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_benchmark_returns: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_eod;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_eod`()
+CREATE PROCEDURE ap_process_eod()
 BEGIN
+  /*
+   20261209: the whole EOD runs as ONE transaction.
+   - Any MySQL error in any step rolls everything back, so the site keeps the previous EOD figures instead of
+     half-updated tables. The handler then writes 'ap_process_eod: FAILED in <last step started>: <error>' to
+     log_table and re-raises the error to the caller (run_eod_procs.py / admin page).
+   - A named lock stops a second EOD (other window / admin page) from running at the same time.
+   - The sub-procedures no longer COMMIT on their own; @eod_step holds the last step started.
+  */
 
     DECLARE var_finished INT DEFAULT 0;
     DECLARE var_result_date DATE;
+    DECLARE var_err_state CHAR(5) DEFAULT '';
+    DECLARE var_err_no INT DEFAULT 0;
+    DECLARE var_err_msg TEXT;
 
     DECLARE result_date_cursor CURSOR FOR
     SELECT distinct result_date
@@ -1621,15 +1640,41 @@ BEGIN
 	FOR NOT FOUND
 		SET var_finished = 1;
 
+	DECLARE EXIT HANDLER FOR SQLEXCEPTION
+	BEGIN
+		GET DIAGNOSTICS CONDITION 1
+			var_err_state = RETURNED_SQLSTATE, var_err_no = MYSQL_ERRNO, var_err_msg = MESSAGE_TEXT;
+		ROLLBACK;
+		SET var_err_msg = CONCAT('FAILED in ', IFNULL(@eod_step, '?'), ': ', var_err_no, ' ', IFNULL(var_err_msg, ''));
+		INSERT INTO log_table
+		VALUES      (now(), LEFT(CONCAT('ap_process_eod: ', var_err_msg), 200));
+		COMMIT;
+		DO RELEASE_LOCK('timelineofwealth_eod');
+		SET @eod_step = NULL;
+		SET var_err_msg = LEFT(CONCAT('EOD rolled back. ', var_err_msg), 128);
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = var_err_msg;
+	END;
+
 	SET SQL_SAFE_UPDATES          = 0;
+	SET @eod_step = 'ap_process_eod: start';
+
+	IF IFNULL(GET_LOCK('timelineofwealth_eod', 0), 0) <> 1 THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'EOD is already running in another session (window or admin page)';
+	END IF;
 
 	INSERT INTO log_table
 	VALUES      (now(), 'ap_process_eod: Begin');
+	COMMIT;
 
+	START TRANSACTION;
+
+	SET @eod_step = 'ap_update_wealth_data';
 	call ap_update_wealth_data();
 
+	SET @eod_step = 'ap_process_stat_calculation';
 	call ap_process_stat_calculation();
 
+	SET @eod_step = 'ap_process_eod: mutual_fund_universe and wealth_details names';
 	update mutual_fund_universe set fund_house =
 	case when scheme_name_full like 'Aditya Birla%' then 'Aditya Birla'
 	when scheme_name_full like 'Aditya Birla%' then 'Aditya Birla'
@@ -1705,6 +1750,7 @@ BEGIN
 	update wealth_details a, stock_universe b set a.short_name = b.short_name, a.subindustryid = b.subindustryid, a.asset_classid = b.asset_classid where a.ticker = b.ticker;
 	update sip a, mutual_fund_universe b set a.scheme_name = b.scheme_name_part where a.scheme_code = b.scheme_code;
 
+    SET @eod_step = 'ap_process_eod: stock_quarter result dates';
     -- update result_date as a next working dates
     OPEN result_date_cursor;
 	SET var_finished = 0;
@@ -1724,17 +1770,21 @@ BEGIN
 	END LOOP fetch_data;
     CLOSE result_date_cursor;
 
+    SET @eod_step = 'ap_process_benchmark_returns';
     call ap_process_benchmark_returns();
-
-    COMMIT;
 
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_eod: End');
+
+  COMMIT;
+  DO RELEASE_LOCK('timelineofwealth_eod');
+  SET @eod_step = NULL;
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_mf_calendar_returns;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_mf_calendar_returns`()
+CREATE PROCEDURE ap_process_mf_calendar_returns()
 BEGIN
 
   DECLARE var_finished, var_count, var_scheme_code INT DEFAULT 0;
@@ -1752,6 +1802,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES          = 0;
 
+  SET @eod_step = 'ap_process_mf_calendar_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_mf_calendar_returns: Begin');
 
@@ -2207,14 +2258,15 @@ BEGIN
   INSERT INTO log_table
   VALUES (now(), 'ap_process_mf_calendar_returns: End');
 
-  COMMIT;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
 
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_mf_returns;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_mf_returns`()
+CREATE PROCEDURE ap_process_mf_returns()
 BEGIN
 
   DECLARE var_finished, var_count, var_scheme_code INT DEFAULT 0;
@@ -2234,6 +2286,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES          = 0;
 
+  SET @eod_step = 'ap_process_mf_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_mf_returns: Begin');
 
@@ -2389,17 +2442,18 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_mf_returns: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_mosl_transactions;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_mosl_transactions`()
+CREATE PROCEDURE ap_process_mosl_transactions()
 BEGIN
 
     DECLARE var_finished, var_count INT DEFAULT 0;
-
+    
     DECLARE var_moslcode VARCHAR(20);
     DECLARE var_script_name VARCHAR(100);
     DECLARE var_sell_buy VARCHAR(6);
@@ -2415,7 +2469,7 @@ BEGIN
     DECLARE mosl_transaction_cursor CURSOR FOR
     SELECT b.memberid, a.moslcode, a.portfolioid, date, script_name, sell_buy, sum(quantity), sum(amount), sum(brokerage), sum(txn_charges), sum(service_tax), sum(stamp_duty), sum(stt_ctt)
     FROM  mosl_transaction a, moslcode_memberid b
-    WHERE (is_processed = NULL OR is_processed = 'N')
+    WHERE (is_processed = NULL OR is_processed = 'N') 
     AND a.quantity > 0
     AND a.moslcode = b.moslcode
     GROUP BY b.memberid, a.moslcode, date, script_name, sell_buy
@@ -2426,7 +2480,7 @@ BEGIN
     SET var_finished = 1;
 
     SET SQL_SAFE_UPDATES = 0;
-
+    
     SELECT date_today INTO var_date_today from setup_dates;
 
     OPEN mosl_transaction_cursor;
@@ -2439,7 +2493,7 @@ BEGIN
 
 FETCH_DATA:
 LOOP
-    FETCH mosl_transaction_cursor
+    FETCH mosl_transaction_cursor 
     INTO var_memberid, var_moslcode, var_portfolioid, var_date, var_script_name, var_sell_buy, var_quantity, var_amount, var_brokerage, var_txn_charges, var_service_tax, var_stamp_duty, var_stt_ctt;
 
     IF var_finished = 1
@@ -2450,23 +2504,23 @@ LOOP
     IF (var_brokerage = NULL) THEN
 		SET var_brokerage = 0;
     END IF;
-
+    
     IF (var_txn_charges = NULL) THEN
 		SET var_txn_charges = 0;
     END IF;
-
+    
     IF (var_service_tax = NULL) THEN
 		SET var_service_tax = 0;
     END IF;
-
+    
     IF (var_stamp_duty = NULL) THEN
 		SET var_stamp_duty = 0;
     END IF;
-
+    
     IF (var_stt_ctt = NULL) THEN
 		SET var_stt_ctt = 0;
     END IF;
-
+    
     IF (month(var_date) < 4) THEN
 		SET var_fin_year = concat('FY', year(var_date));
     ELSE
@@ -2474,225 +2528,225 @@ LOOP
         SET var_fin_year = concat('FY', var_count);
         SET var_count = 0;
     END IF;
-
+    
     SET var_tax = var_txn_charges + var_service_tax + var_stamp_duty + var_stt_ctt;
-
-    SELECT count(1) INTO var_count
-    FROM stock_universe a
+    
+    SELECT count(1) INTO var_count 
+    FROM stock_universe a 
     WHERE ticker = var_script_name;
-
+    
 	IF (var_count = 0 AND var_script_name != 'MOSL_CASH') THEN
 		INSERT INTO log_table
 		VALUES      (now(), concat('ap_process_mosl_transactions script_name NOT Found :', var_script_name));
     END IF;
-
+    
     IF (var_count = 1) THEN
-		SELECT ticker, short_name, name, asset_classid, subindustryid
-        INTO var_ticker, var_short_name, var_name, var_asset_classid, var_subindustryid
+		SELECT ticker, short_name, name, asset_classid, subindustryid 
+        INTO var_ticker, var_short_name, var_name, var_asset_classid, var_subindustryid 
         FROM stock_universe a WHERE ticker = var_script_name;
-
+        
 		-- INSERT INTO log_table
 		-- VALUES      (now(), concat('ap_process_mosl_transactions: -', var_memberid, '-', var_portfolioid, '-', var_moslcode, '-', var_date, '-', var_script_name, '-', var_sell_buy, '-', var_quantity, '-', var_amount, '-', var_brokerage, '-', var_txn_charges, '-', var_service_tax, '-', var_stamp_duty, '-', var_stt_ctt));
 
 		IF (trim((var_sell_buy)) = 'BUY') THEN
 			-- Find if entry already exists in portfolio_holdings
-            SELECT count(1) INTO var_count
-            FROM portfolio_holdings a
-            WHERE memberid = var_memberid
-            AND portfolioid = var_portfolioid
-            AND buy_date = var_date
+            SELECT count(1) INTO var_count 
+            FROM portfolio_holdings a 
+            WHERE memberid = var_memberid 
+            AND portfolioid = var_portfolioid  
+            AND buy_date = var_date 
             AND ticker = var_ticker;
 			-- If no record found then insert into portfolio_holdings
             IF (var_count = 0) THEN
-				INSERT INTO  portfolio_holdings  ( memberid ,  portfolioid ,  buy_date ,  ticker ,  name ,  short_name ,  asset_classid ,  subindustryid ,  quantity ,  rate ,  brokerage ,  tax ,  total_cost ,  net_rate ,  cmp ,  market_value ,  holding_period ,  net_profit ,  absolute_return ,  annualized_return ,  maturity_value ,  maturity_date ,  last_valuation_date )
-				VALUES (var_memberid, var_portfolioid, var_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, var_quantity, (var_amount/var_quantity), var_brokerage, var_tax, (var_amount+var_brokerage+var_tax), ((var_amount+var_brokerage+var_tax)/var_quantity), ((var_amount+var_brokerage+var_tax)/var_quantity), (var_amount+var_brokerage+var_tax), 0, 0, 0, 0, 0, '2000-01-01', var_date_today);
+				INSERT INTO  portfolio_holdings  ( memberid ,  portfolioid ,  buy_date ,  ticker ,  name ,  short_name ,  asset_classid ,  subindustryid ,  quantity ,  rate ,  brokerage ,  tax ,  total_cost ,  net_rate ,  cmp ,  market_value ,  holding_period ,  net_profit ,  absolute_return ,  annualized_return ,  maturity_value ,  maturity_date ,  last_valuation_date ) 
+				VALUES (var_memberid, var_portfolioid, var_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, var_quantity, (var_amount/var_quantity), var_brokerage, var_tax, (var_amount+var_brokerage+var_tax), ((var_amount+var_brokerage+var_tax)/var_quantity), ((var_amount+var_brokerage+var_tax)/var_quantity), (var_amount+var_brokerage+var_tax), 0, 0, 0, 0, 0, '2000-01-01', var_date_today); 
 			END IF;
             -- update process flag
-            UPDATE mosl_transaction SET is_processed = 'Y'
-            WHERE moslcode = var_moslcode AND
+            UPDATE mosl_transaction SET is_processed = 'Y' 
+            WHERE moslcode = var_moslcode AND 
             date = var_date AND
             script_name = var_script_name AND
             sell_buy = var_sell_buy;
-
+            
         ELSEIF (trim((var_sell_buy)) = 'SELL') THEN
 			-- Find if entry already exists in portfolio_historical_holdings
-			SELECT count(1) INTO var_count FROM portfolio_historical_holdings a
-            WHERE memberid = var_memberid
-            AND portfolioid = var_portfolioid
-            AND sell_date = var_date
+			SELECT count(1) INTO var_count FROM portfolio_historical_holdings a 
+            WHERE memberid = var_memberid 
+            AND portfolioid = var_portfolioid 
+            AND sell_date = var_date 
             AND ticker = var_ticker;
 			-- If no record found then insert into portfolio_historical_holdings and edit/delete record portfolio_holdings
             IF (var_count = 0) THEN
 				-- first find if sell quatity is not more than existing purchased quantities (assumption is no short sell applicable)
-                SELECT sum(quantity)
-                INTO var_total_buy
-                FROM portfolio_holdings a
-                WHERE memberid = var_memberid
-                AND portfolioid = var_portfolioid
+                SELECT sum(quantity) 
+                INTO var_total_buy 
+                FROM portfolio_holdings a 
+                WHERE memberid = var_memberid 
+                AND portfolioid = var_portfolioid  
                 AND ticker = var_ticker;
-
+                
 				IF (var_total_buy < var_quantity) THEN
 					INSERT INTO log_table
 					VALUES      (now(), concat('ap_process_mosl_transactions var_total_buy > var_quantity :', var_script_name, '-', var_total_buy, '-', var_quantity));
 				END IF;
                 IF (var_total_buy >= var_quantity) THEN
-					-- first find quanity for min(buy_date)
-					SELECT quantity, buy_date, rate, brokerage, tax, total_cost, net_rate
-                    INTO var_oldest_buy_quantity, var_buy_date, var_buy_rate, var_buy_brokerage, var_buy_tax, var_buy_total_cost, var_buy_net_rate
-					FROM portfolio_holdings a
-					WHERE memberid = var_memberid
-					AND portfolioid = var_portfolioid
+					-- first find quanity for min(buy_date) 
+					SELECT quantity, buy_date, rate, brokerage, tax, total_cost, net_rate 
+                    INTO var_oldest_buy_quantity, var_buy_date, var_buy_rate, var_buy_brokerage, var_buy_tax, var_buy_total_cost, var_buy_net_rate 
+					FROM portfolio_holdings a 
+					WHERE memberid = var_memberid 
+					AND portfolioid = var_portfolioid  
 					AND ticker = var_ticker
-					AND buy_date = (SELECT min(buy_date) FROM portfolio_holdings b
-									WHERE memberid = var_memberid
+					AND buy_date = (SELECT min(buy_date) FROM portfolio_holdings b 
+									WHERE memberid = var_memberid 
                                     AND portfolioid = var_portfolioid
 									AND ticker = var_ticker);
 					-- CASE 1: if var_oldest_buy_quantity = var_quanity ==> delete entry from portfolio_holdings AND INSERT 1 entry INTO portfolio_historical_holdings
 					IF (var_oldest_buy_quantity = var_quantity) THEN
-
-						INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year)
-						VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid,
-                        var_oldest_buy_quantity,
-                        var_buy_rate,
-                        var_buy_brokerage,
-                        var_buy_tax,
-                        var_buy_total_cost,
-                        var_buy_net_rate,
-                        var_date,
-                        (var_amount/var_quantity),
-                        var_brokerage,
-                        var_tax,
-                        (var_amount-var_brokerage-var_tax),
-                        ((var_amount-var_brokerage-var_tax)/var_quantity),
-                        0, 0, 0, 0, var_fin_year);
-
-                        DELETE FROM portfolio_holdings
-                        WHERE memberid = var_memberid
-                        AND portfolioid = var_portfolioid
-                        AND buy_date = var_buy_date
+						
+						INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year) 
+						VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, 
+                        var_oldest_buy_quantity, 
+                        var_buy_rate, 
+                        var_buy_brokerage, 
+                        var_buy_tax, 
+                        var_buy_total_cost, 
+                        var_buy_net_rate, 
+                        var_date, 
+                        (var_amount/var_quantity), 
+                        var_brokerage, 
+                        var_tax, 
+                        (var_amount-var_brokerage-var_tax), 
+                        ((var_amount-var_brokerage-var_tax)/var_quantity), 
+                        0, 0, 0, 0, var_fin_year); 
+                        
+                        DELETE FROM portfolio_holdings 
+                        WHERE memberid = var_memberid 
+                        AND portfolioid = var_portfolioid 
+                        AND buy_date = var_buy_date 
                         AND ticker = var_ticker;
 
 					END IF;
 					-- CASE 2: if var_oldest_buy_quantity > var_quanity ==> update portfolio_holdings entry AND INSERT 1 entry INTO portfolio_historical_holdings
 					IF (var_oldest_buy_quantity > var_quantity) THEN
 
-						INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year)
-						VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid,
-                        var_quantity,
-                        var_buy_rate,
-                        var_buy_brokerage * (var_quantity/var_oldest_buy_quantity),
-                        var_buy_tax * (var_quantity/var_oldest_buy_quantity),
-                        var_buy_total_cost * (var_quantity/var_oldest_buy_quantity),
-                        var_buy_net_rate,
-                        var_date,
-                        (var_amount/var_quantity),
-                        var_brokerage,
-                        var_tax,
-                        (var_amount-var_brokerage-var_tax),
-                        ((var_amount-var_brokerage-var_tax)/var_quantity),
-                        0, 0, 0, 0, var_fin_year);
-
-                        UPDATE portfolio_holdings
+						INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year) 
+						VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, 
+                        var_quantity, 
+                        var_buy_rate, 
+                        var_buy_brokerage * (var_quantity/var_oldest_buy_quantity), 
+                        var_buy_tax * (var_quantity/var_oldest_buy_quantity), 
+                        var_buy_total_cost * (var_quantity/var_oldest_buy_quantity), 
+                        var_buy_net_rate, 
+                        var_date, 
+                        (var_amount/var_quantity), 
+                        var_brokerage, 
+                        var_tax, 
+                        (var_amount-var_brokerage-var_tax), 
+                        ((var_amount-var_brokerage-var_tax)/var_quantity), 
+                        0, 0, 0, 0, var_fin_year); 
+                        
+                        UPDATE portfolio_holdings 
                         SET quantity = (var_oldest_buy_quantity - var_quantity),
                         brokerage = brokerage * ((var_oldest_buy_quantity - var_quantity)/var_oldest_buy_quantity),
                         tax = tax * ((var_oldest_buy_quantity - var_quantity)/var_oldest_buy_quantity),
                         total_cost = total_cost * ((var_oldest_buy_quantity - var_quantity)/var_oldest_buy_quantity),
                         market_value = market_value * ((var_oldest_buy_quantity - var_quantity)/var_oldest_buy_quantity),
                         net_profit = market_value - total_cost
-                        WHERE memberid = var_memberid
-                        AND portfolioid = var_portfolioid
-                        AND buy_date = var_buy_date
+                        WHERE memberid = var_memberid 
+                        AND portfolioid = var_portfolioid 
+                        AND buy_date = var_buy_date 
                         AND ticker = var_ticker;
-
+						
                     END IF;
 					-- CASE 3: if var_oldest_buy_quantity < var_quanity ==> check all sell or partial sell
                     IF (var_oldest_buy_quantity < var_quantity) THEN
 						SET var_remaining_quantity = var_quantity;
 
 						WHILE (var_remaining_quantity > 0) DO
-
+							
 							SELECT quantity, buy_date, rate, brokerage, tax, total_cost, net_rate
 							INTO var_oldest_buy_quantity, var_buy_date, var_buy_rate, var_buy_brokerage, var_buy_tax, var_buy_total_cost, var_buy_net_rate
-							FROM portfolio_holdings a
-							WHERE memberid = var_memberid
-							AND portfolioid = var_portfolioid
+							FROM portfolio_holdings a 
+							WHERE memberid = var_memberid 
+							AND portfolioid = var_portfolioid  
 							AND ticker = var_ticker
-							AND buy_date = (SELECT min(buy_date) FROM portfolio_holdings b
-											WHERE memberid = var_memberid
-											AND ticker = var_ticker
+							AND buy_date = (SELECT min(buy_date) FROM portfolio_holdings b 
+											WHERE memberid = var_memberid 
+											AND ticker = var_ticker 
 											AND portfolioid = var_portfolioid);
-
+                                            
 							IF (var_oldest_buy_quantity <= var_remaining_quantity AND var_remaining_quantity > 0) THEN
-
-								INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year)
-								VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid,
-                                var_oldest_buy_quantity,
-                                var_buy_rate,
-                                var_buy_brokerage,
-                                var_buy_tax,
-                                var_buy_total_cost,
-                                var_buy_net_rate,
-                                var_date,
-                                (var_amount/var_quantity),
-                                (var_brokerage * (var_oldest_buy_quantity/var_quantity)),
-                                (var_tax * (var_oldest_buy_quantity/var_quantity)),
-                                (var_amount-var_brokerage-var_tax)*(var_oldest_buy_quantity/var_quantity),
-                                ((var_amount-var_brokerage-var_tax)/var_quantity),
-                                0, 0, 0, 0, var_fin_year);
-
+							
+								INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year) 
+								VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, 
+                                var_oldest_buy_quantity, 
+                                var_buy_rate, 
+                                var_buy_brokerage, 
+                                var_buy_tax, 
+                                var_buy_total_cost, 
+                                var_buy_net_rate, 
+                                var_date, 
+                                (var_amount/var_quantity), 
+                                (var_brokerage * (var_oldest_buy_quantity/var_quantity)), 
+                                (var_tax * (var_oldest_buy_quantity/var_quantity)), 
+                                (var_amount-var_brokerage-var_tax)*(var_oldest_buy_quantity/var_quantity), 
+                                ((var_amount-var_brokerage-var_tax)/var_quantity), 
+                                0, 0, 0, 0, var_fin_year); 
+								
 								DELETE FROM portfolio_holdings
-								WHERE memberid = var_memberid
-								AND portfolioid = var_portfolioid
-								AND buy_date = var_buy_date
-								AND ticker = var_ticker;
-
+								WHERE memberid = var_memberid 
+								AND portfolioid = var_portfolioid 
+								AND buy_date = var_buy_date 
+								AND ticker = var_ticker;   
+                                
 							ELSEIF (var_oldest_buy_quantity > var_remaining_quantity AND var_remaining_quantity > 0) THEN
-
-								INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year)
-								VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid,
-                                var_remaining_quantity,
-                                var_buy_rate,
-                                var_buy_brokerage * (var_remaining_quantity/var_oldest_buy_quantity),
-                                var_buy_tax * (var_remaining_quantity/var_oldest_buy_quantity),
-                                var_buy_total_cost * (var_remaining_quantity/var_oldest_buy_quantity),
-                                var_buy_net_rate,
-                                var_date,
-                                (var_amount / var_quantity),
-                                var_brokerage * (var_remaining_quantity/var_quantity),
-                                var_tax * (var_remaining_quantity/var_quantity),
-                                (var_amount-var_brokerage-var_tax) * (var_remaining_quantity/var_quantity),
-                                ((var_amount-var_brokerage-var_tax)/var_quantity),
-                                0, 0, 0, 0, var_fin_year);
-
-								UPDATE portfolio_holdings
+                            
+								INSERT INTO portfolio_historical_holdings (memberid, portfolioid, buy_date, ticker, name, short_name, asset_classid, subindustryid, quantity, rate, brokerage, tax, total_cost, net_rate, sell_date, sell_rate, brokerage_sell, tax_sell, net_sell, net_sell_rate, holding_period, net_profit, absolute_return, annualized_return, fin_year) 
+								VALUES (var_memberid, var_portfolioid, var_buy_date, var_ticker, var_name, var_short_name, var_asset_classid, var_subindustryid, 
+                                var_remaining_quantity, 
+                                var_buy_rate, 
+                                var_buy_brokerage * (var_remaining_quantity/var_oldest_buy_quantity), 
+                                var_buy_tax * (var_remaining_quantity/var_oldest_buy_quantity), 
+                                var_buy_total_cost * (var_remaining_quantity/var_oldest_buy_quantity), 
+                                var_buy_net_rate, 
+                                var_date, 
+                                (var_amount / var_quantity), 
+                                var_brokerage * (var_remaining_quantity/var_quantity), 
+                                var_tax * (var_remaining_quantity/var_quantity), 
+                                (var_amount-var_brokerage-var_tax) * (var_remaining_quantity/var_quantity), 
+                                ((var_amount-var_brokerage-var_tax)/var_quantity), 
+                                0, 0, 0, 0, var_fin_year); 
+								
+								UPDATE portfolio_holdings 
 								SET quantity = (var_oldest_buy_quantity - var_remaining_quantity),
 								brokerage = brokerage * ((var_oldest_buy_quantity - var_remaining_quantity)/var_oldest_buy_quantity),
 								tax = tax * ((var_oldest_buy_quantity - var_remaining_quantity)/var_oldest_buy_quantity),
 								total_cost = total_cost * ((var_oldest_buy_quantity - var_remaining_quantity)/var_oldest_buy_quantity),
 								market_value = market_value * ((var_oldest_buy_quantity - var_remaining_quantity)/var_oldest_buy_quantity),
 								net_profit = market_value - total_cost
-								WHERE memberid = var_memberid
-								AND portfolioid = var_portfolioid
-								AND buy_date = var_buy_date
+								WHERE memberid = var_memberid 
+								AND portfolioid = var_portfolioid 
+								AND buy_date = var_buy_date 
 								AND ticker = var_ticker;
 							END IF;
                             SET var_remaining_quantity = var_remaining_quantity - var_oldest_buy_quantity;
 						END WHILE;
                     END IF;
-
+                    
 					-- update process flag
-					UPDATE mosl_transaction SET is_processed = 'Y'
-					WHERE moslcode = var_moslcode AND
+					UPDATE mosl_transaction SET is_processed = 'Y' 
+					WHERE moslcode = var_moslcode AND 
 					date = var_date AND
 					script_name = var_script_name AND
 					sell_buy = var_sell_buy;
                 END IF;
-
+                
 			END IF;
-
+            
         END IF;
     END IF;
-
+    
 	UPDATE portfolio_holdings a, nse_price_history b
 	SET    a.cmp = b.close_price
 	WHERE  a.ticker = b.nse_ticker AND b.date = var_date_today;
@@ -2700,18 +2754,18 @@ LOOP
 	UPDATE portfolio_holdings a, bse_price_history b
 	SET    a.cmp = b.close_price
 	WHERE  a.ticker = b.bse_ticker AND b.date = var_date_today;
-
+    
 	UPDATE portfolio_holdings
 	SET    market_value = cmp * quantity,
 		 net_profit = market_value - total_cost,
 		 holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2),
 		 absolute_return = round((market_value / total_cost) - 1, 2),
          annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 2)
-    WHERE holding_period > 1;
-
+    WHERE holding_period > 1; 
+         
 	UPDATE portfolio_holdings
 	SET  annualized_return = absolute_return
-    WHERE holding_period <= 1;
+    WHERE holding_period <= 1; 
 		 -- annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 2);
 	-- WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050');
 
@@ -2720,35 +2774,36 @@ LOOP
 		 holding_period = ROUND((DATEDIFF(sell_date, buy_date) / 365.25), 2),
 		 absolute_return = round((net_sell / total_cost) - 1, 2),
          annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 2)
-	WHERE holding_period > 1;
-
+	WHERE holding_period > 1; 
+    
     UPDATE portfolio_historical_holdings
 	SET	 annualized_return = absolute_return
-    WHERE holding_period <= 1;
-
+    WHERE holding_period <= 1; 
+    
     SET var_finished = 0;
 END LOOP FETCH_DATA;
 
     CLOSE mosl_transaction_cursor;
-
+    
 	-- Update Cash
     UPDATE portfolio_holdings a, moslcode_memberid c, mosl_transaction b
-	SET a.buy_date = b.date, a.rate = b.net_amount, a.total_cost = b.net_amount,
-        a.net_rate = b.net_amount, a.cmp = b.net_amount, a.market_value = net_amount,
+	SET a.buy_date = b.date, a.rate = b.net_amount, a.total_cost = b.net_amount, 
+        a.net_rate = b.net_amount, a.cmp = b.net_amount, a.market_value = net_amount, 
         a.holding_period = 0, a.net_profit = 0, a.absolute_return = 0, a.annualized_return = 0,
         b.is_processed = 'Y'
-	WHERE a.memberid = c.memberid and a.portfolioid = b.portfolioid and b.moslcode = c.moslcode
+	WHERE a.memberid = c.memberid and a.portfolioid = b.portfolioid and b.moslcode = c.moslcode 
 	and b.script_name = 'MOSL_CASH' and a.ticker = 'MOSL_CASH' and b.is_processed = 'N';
 
     INSERT INTO log_table
     VALUES      (now(), 'ap_process_mosl_transactions: End');
-
+    
     commit;
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_portfolio_returns;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_portfolio_returns`( /*
+CREATE PROCEDURE ap_process_portfolio_returns( /*
     IN pi_memberid   INT,
     IN pi_portfolioid    INT*/
 )
@@ -2789,6 +2844,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES = 0;
 
+  SET @eod_step = 'ap_process_portfolio_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_portfolio_returns: Begin');
 
@@ -5279,13 +5335,14 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_portfolio_returns: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_sip_history;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_sip_history`(IN in_memberid INT, IN in_sipid INT)
+CREATE PROCEDURE ap_process_sip_history(IN in_memberid INT, IN in_sipid INT)
 BEGIN
 
   DECLARE var_finished, var_count, var_scheme_code, var_sip_freq, var_deduction_day INT DEFAULT 0;
@@ -5430,41 +5487,43 @@ BEGIN
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_sips;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_sips`()
+CREATE PROCEDURE ap_process_sips()
 BEGIN
   DECLARE var_finished, var_count, var_memberid, var_sipid, var_scheme_code INT DEFAULT 0;
-
-  DECLARE var_date_today, var_date_last_trading_day, var_date_start_current_month,
+  
+  DECLARE var_date_today, var_date_last_trading_day, var_date_start_current_month, 
           var_date_start_next_month, var_next_process_date, var_sip_start_date, var_sip_end_date DATE;
-
+  
   DECLARE var_nav, var_sip_amount, var_new_units DECIMAL(20,3) DEFAULT 0;
-
-  -- only process records for which next_process_date is between
+  
+  -- only process records for which next_process_date is between 
   DECLARE sip_process_log_cursor CURSOR FOR
     SELECT memberid, sipid, scheme_code, next_process_date
     FROM   sip_process_log
     WHERE next_process_date <= var_date_today
     AND next_process_date >= var_date_last_trading_day -- both inclusive
     ORDER BY memberid, sipid;
-
+    
   DECLARE CONTINUE HANDLER
   FOR NOT FOUND
     SET var_finished = 1;
 
   SET SQL_SAFE_UPDATES          = 0;
 
+  SET @eod_step = 'ap_process_sips';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_sips: Begin');
-
+  
   SELECT date_today, date_last_trading_day, date_start_current_month
   INTO   var_date_today, var_date_last_trading_day, var_date_start_current_month
   FROM   setup_dates;
-
+  
   SET var_date_start_next_month = date_add(var_date_start_current_month, INTERVAL 1 MONTH);
   -- INSERT INTO log_table values (now(), concat('var_date_start_current_month: ',var_date_start_next_month));
-
-  -- insert new Mutual Fund SIPs into sip_process_log tables with default values
+  
+  -- insert new Mutual Fund SIPs into sip_process_log tables with default values 
   INSERT INTO sip_process_log
     SELECT   b.memberid, b.sipid, b.scheme_code, var_date_today, '1900-01-01', '1900-01-01', 0, 0, 0, 0
     FROM     sip b
@@ -5473,17 +5532,17 @@ BEGIN
     AND      b.is_active = 'Yes'
     AND      b.sip_freq <> 0
     ORDER BY b.memberid, b.sipid;
-
+    
   -- For all update original units and total cost into process log just in case if we need to ROLLBACK
   UPDATE sip_process_log a, wealth_details b
   SET a.units_before_addition = b.quantity, a.amount_cummulative = b.total_cost
   WHERE a.memberid = b.memberid
   AND a.sipid = b.sipid
   AND a.scheme_code = b.ticker;
-
+  
   -- For newly added entries & monthly freq update next_process_date as this month's date if deduction date is grear than or equal to today's process date
   UPDATE sip_process_log a, sip b
-  SET a.next_process_date = date_add(var_date_start_current_month, INTERVAL (b.deduction_day - 1) DAY)
+  SET a.next_process_date = date_add(var_date_start_current_month, INTERVAL (b.deduction_day - 1) DAY) 
   WHERE a.memberid = b.memberid
   AND a.sipid = b.sipid
   AND a.scheme_code = b.scheme_code
@@ -5491,7 +5550,7 @@ BEGIN
   AND b.sip_freq = 12 -- i.e. monthly
   AND b.deduction_day >= day(var_date_today)
   AND b.is_active = 'Yes';
-
+  
   -- For newly added entries & monthly freq update next_process_date as next month's date if deduction date is less than today's process date
   UPDATE sip_process_log a, sip b
   SET a.next_process_date = date_add(var_date_start_next_month, INTERVAL (b.deduction_day - 1) DAY)
@@ -5501,8 +5560,8 @@ BEGIN
   AND a.next_process_date = '1900-01-01'
   AND b.sip_freq = 12 -- i.e. monthly
   AND b.deduction_day < day(var_date_today)
-  AND b.is_active = 'Yes';
-
+  AND b.is_active = 'Yes'; 
+  
   -- For newly added entries & daily freq update next_process_date as next month's date if deduction date is less than today's process date
   UPDATE sip_process_log a, sip b
   SET a.next_process_date = date_add(var_date_start_next_month, INTERVAL (b.deduction_day - 1) DAY)
@@ -5512,10 +5571,10 @@ BEGIN
   AND a.next_process_date = '1900-01-01'
   AND b.sip_freq = 12 -- i.e. monthly
   AND b.deduction_day < day(var_date_today)
-  AND b.is_active = 'Yes';
-
+  AND b.is_active = 'Yes'; 
+  
   DELETE FROM sip_process_msg_log where date = var_date_today;
-
+  
   OPEN sip_process_log_cursor;
 
   SET var_finished              = 0;
@@ -5528,80 +5587,80 @@ BEGIN
     THEN
       LEAVE fetch_data;
     END IF;
-
+    
     SELECT end_date INTO var_sip_end_date
     FROM sip
     WHERE memberid = var_memberid
     AND sipid = var_sipid;
-
+    
     IF (var_sip_end_date > var_next_process_date) THEN
 
-		SELECT count(1) INTO var_count
+		SELECT count(1) INTO var_count 
 		FROM mutual_fund_nav_history
 		WHERE scheme_code = var_scheme_code
 		AND date = var_next_process_date;
-
+		
 		IF(var_count = 1) THEN
-			SELECT nav INTO var_nav
+			SELECT nav INTO var_nav 
 			FROM mutual_fund_nav_history
 			WHERE scheme_code = var_scheme_code
 			AND date = var_next_process_date;
 		ELSE
-			SELECT count(1) INTO var_count
+			SELECT count(1) INTO var_count 
 			FROM mutual_fund_nav_history
 			WHERE scheme_code = var_scheme_code
 			AND date = var_date_today;
-
+			
 			IF (var_count = 1) THEN
-				SELECT nav INTO var_nav
+				SELECT nav INTO var_nav 
 				FROM mutual_fund_nav_history
 				WHERE scheme_code = var_scheme_code
 				AND date = var_date_today;
 			END IF;
 		END IF;
-
+		
 		-- INSERT INTO log_table values (now(), concat('In sip_process_log_cursor: ',var_memberid, '|',var_sipid, '|',var_scheme_code));
-
+		
 		IF(var_nav <> 0) THEN
-			/*SELECT nav INTO var_nav
+			/*SELECT nav INTO var_nav 
 			FROM mutual_fund_nav_history
 			WHERE scheme_code = var_scheme_code
 			AND date = var_next_process_date;*/
-
+			
 			SELECT amount, start_date INTO var_sip_amount, var_sip_start_date
 			FROM sip
 			WHERE memberid = var_memberid
 			AND sipid = var_sipid;
-
+			
 			SET var_new_units = ROUND(var_sip_amount/var_nav, 3);
-
+			
 			SELECT count(1) INTO var_count FROM wealth_details a
 			WHERE a.memberid = var_memberid
 			AND a.ticker = var_scheme_code
 			AND a.sipid = var_sipid;
-
+			
 			IF var_count > 1 THEN
 				INSERT INTO sip_process_msg_log VALUES
 				(var_date_today, var_memberid, var_sipid, var_scheme_code, 'ERR', 'More than 1 entry in Wealth Details for same sipid');
 			ELSEIF var_count = 0 THEN
 				-- This can be done: Check if linking of SIP is missing, then 1) link the scheme OR 2) INSERT fresh record
-				SELECT count(1) INTO var_count
+				SELECT count(1) INTO var_count 
 				FROM wealth_details a
 				WHERE a.memberid = var_memberid
 				AND a.ticker = var_scheme_code
 				AND a.buy_date = var_sip_start_date;
-
+				
 				IF var_count = 0 THEN
 					-- INSERT a FRESH ENTRY
-					INSERT INTO wealth_details VALUES
-					(var_memberid, var_sip_start_date, var_scheme_code, '', '', 0, 0, var_new_units, var_nav, 0, 0,
+					INSERT INTO wealth_details VALUES 
+					(var_memberid, var_sip_start_date, var_scheme_code, '', '', 0, 0, var_new_units, var_nav, 0, 0, 
 					 var_sip_amount, var_nav, var_nav, var_sip_amount, 0, 0, 0, 0, 0, '1900-01-01', var_date_today, var_sipid, '');
-
+					 
 					 UPDATE sip_process_log a, sip b
-					 SET last_process_date = next_process_date,
+					 SET last_process_date = next_process_date, 
 					 nav = var_nav,
 					 units_added_last_sip = var_new_units,
-					 next_process_date =  CASE  sip_freq
+					 next_process_date =  CASE  sip_freq 
 											 WHEN 250 THEN date_add(next_process_date, INTERVAL 1 DAY)
 											 WHEN 52 THEN date_add(next_process_date, INTERVAL 8 DAY)
 											 WHEN 24 THEN date_add(next_process_date,  INTERVAL 15 DAY)
@@ -5615,21 +5674,21 @@ BEGIN
 					 AND a.sipid = var_sipid
 					 AND a.memberid = b.memberid
 					 AND a.sipid = b.sipid;
-
+					 
 					 INSERT INTO sip_process_msg_log VALUES
 					 (var_date_today, var_memberid, var_sipid, var_scheme_code, 'MSG', 'Fresh Entry Added in wealth_details');
 				ELSEIF var_count = 1 THEN
-					 UPDATE wealth_details a
+					 UPDATE wealth_details a 
 					 SET a.quantity = a.quantity + var_new_units, a.total_cost = a.total_cost + var_sip_amount,
 					 a.rate = (a.total_cost/a.quantity), a.net_rate = a.rate, a.sipid = var_sipid
 					 WHERE a.memberid = var_memberid
 					 AND a.ticker = var_scheme_code
 					 AND a.buy_date = var_sip_start_date;
-
+					
 					 UPDATE sip_process_log a, sip b
-					 SET last_process_date = next_process_date,
+					 SET last_process_date = next_process_date, 
 					 nav = var_nav,
-					 units_added_last_sip = var_new_units,
+					 units_added_last_sip = var_new_units, 
 					 next_process_date =  CASE sip_freq
 											 WHEN 250 THEN date_add(next_process_date,  INTERVAL 1 DAY)
 											 WHEN 52 THEN date_add(next_process_date,  INTERVAL 8 DAY)
@@ -5644,23 +5703,23 @@ BEGIN
 					 AND a.sipid = var_sipid
 					 AND a.memberid = b.memberid
 					 AND a.sipid = b.sipid;
-
+					
 					INSERT INTO sip_process_msg_log VALUES
 					 (var_date_today, var_memberid, var_sipid, var_scheme_code, 'MSG', 'Linked sipid to existing Entry in wealth_details');
 				END IF;
-			ELSE
+			ELSE 
 				-- update wealth details
-				UPDATE wealth_details a
+				UPDATE wealth_details a 
 				SET a.quantity = a.quantity + var_new_units, a.total_cost = a.total_cost + var_sip_amount,
 				a.rate = (a.total_cost/a.quantity), a.net_rate = a.rate
 				WHERE a.memberid = var_memberid
 				AND a.ticker = var_scheme_code
 				AND a.sipid = var_sipid;
-
+				
 				 UPDATE sip_process_log a, sip b
-				 SET last_process_date = next_process_date,
+				 SET last_process_date = next_process_date, 
 				 nav = var_nav,
-				 units_added_last_sip = var_new_units,
+				 units_added_last_sip = var_new_units, 
 				 next_process_date =  CASE sip_freq
 										 WHEN 250 THEN date_add(next_process_date,  INTERVAL 1 DAY)
 										 WHEN 52 THEN date_add(next_process_date,  INTERVAL 8 DAY)
@@ -5679,8 +5738,8 @@ BEGIN
 				INSERT INTO sip_process_msg_log VALUES
 				 (var_date_today, var_memberid, var_sipid, var_scheme_code, 'MSG', 'Updated existing Entry in wealth_details');
 			END IF;
-
-		ELSE
+			
+		ELSE 
 			INSERT INTO sip_process_msg_log VALUES
 			(var_date_today, var_memberid, var_sipid, var_scheme_code, 'ERR', 'No NAV record found in mutual_fund_nav_history');
 		END IF;
@@ -5689,17 +5748,18 @@ BEGIN
 
   CLOSE sip_process_log_cursor;
 
-  commit;
-
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
+  
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_sips: End');
-
-
+  
+  
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_stat_calculation;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_stat_calculation`()
+CREATE PROCEDURE ap_process_stat_calculation()
 BEGIN
 
   -- DECLARE var_ticker, var_ticker_b VARCHAR(30);
@@ -5713,6 +5773,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES = 0;
 
+  SET @eod_step = 'ap_process_stat_calculation';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_stat_calculation: Begin');
 
@@ -5797,24 +5858,43 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_stat_calculation: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_stock_returns;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_stock_returns`()
+CREATE PROCEDURE ap_process_stock_returns()
 BEGIN
+  /*
+   Price returns for every ticker in stock_price_movement (tickers come from the Screener file, daily_data_s.name).
 
-  DECLARE var_finished, var_count INT DEFAULT 0;
-  DECLARE var_price_today, var_price_history, var_52w_min, var_52w_max,
-		  var_price_1w_min, var_price_1w_max, var_price_2w_min, var_price_2w_max, var_price_1m_min, var_price_1m_max,
-		  var_price_2m_min, var_price_2m_max, var_price_3m_min, var_price_3m_max, var_price_6m_min, var_price_6m_max DECIMAL(20,3);
-  DECLARE var_date_today, var_date_last_trading_day, var_date_current_year_start,
-		  var_date_1_w_before, var_date_2_w_before, var_date_1_mt_before,
-          var_date_2_mt_before, var_date_3_mt_before, var_date_6_mt_before, var_date_9_mt_before,
-		  var_date_1_yr_before, var_date_2_yr_before, var_date_3_yr_before, var_date_5_yr_before, var_date_10_yr_before DATE;
-  DECLARE var_ticker VARCHAR(30);
-  DECLARE var_is_nse_ticker VARCHAR(1);
+   20261209 changes:
+   - A ticker's price series is no longer just nse_price_history rows WHERE nse_ticker = ticker. It joins every NSE
+     symbol that belongs to the same company: the ticker itself, stock_universe.nse_code / ticker / ticker_old, and
+     any other NSE symbol with the same ISIN (nse_price_history.isin_code, filled since 2024-07). So a ticker change
+     (HEG -> HEGAM, MAHSCOOTER -> BAJAJNIV) no longer resets the returns to 0. On a date two symbols both have, the
+     symbol that traded last wins. A symbol whose ISIN is a different company's is never joined (reused tickers).
+   - NSE or BSE is chosen by which has the later price, not by whether nse_code = ticker.
+   - "No price for that period" is NULL, not 0, so the site shows "-" instead of 0%.
+   - If the last price is more than 7 days older than date_today (suspended, delisted, renamed and not mapped),
+     CMP is the last price and all returns are NULL.
+   - No COMMIT here: ap_process_eod commits once at the end.
+   Window rules are the same as before: 1W = last close in (today-14d, today-7d], ... , 10Y = last close <= today-10y;
+   2Y/3Y/5Y/10Y are annualised.
+  */
+
+  DECLARE var_finished INT DEFAULT 0;
+  DECLARE var_ticker, var_su_ticker, var_su_nse, var_su_old, var_su_bse VARCHAR(30);
+  DECLARE var_su_isin, var_isin VARCHAR(20);
+  DECLARE var_nse_last, var_bse_last, var_date_today, var_date_price_today, var_date_current_year_start,
+          var_date_1_w_before, var_date_2_w_before, var_date_1_mt_before, var_date_2_mt_before, var_date_3_mt_before,
+          var_date_6_mt_before, var_date_9_mt_before, var_date_1_yr_before, var_date_2_yr_before, var_date_3_yr_before,
+          var_date_5_yr_before, var_date_10_yr_before DATE;
+  DECLARE var_price_today, var_p_1d, var_p_1w, var_p_2w, var_p_1m, var_p_2m, var_p_3m, var_p_6m, var_p_9m,
+          var_p_1y, var_p_2y, var_p_3y, var_p_5y, var_p_10y, var_p_ytd, var_52w_min, var_52w_max,
+          var_1w_min, var_1w_max, var_2w_min, var_2w_max, var_1m_min, var_1m_max, var_2m_min, var_2m_max,
+          var_3m_min, var_3m_max, var_6m_min, var_6m_max DECIMAL(20,3);
 
   DECLARE stock_price_movement_cursor CURSOR FOR
     SELECT ticker
@@ -5825,27 +5905,25 @@ BEGIN
   FOR NOT FOUND
     SET var_finished = 1;
 
-
-  SET SQL_SAFE_UPDATES          = 0;
+  SET SQL_SAFE_UPDATES = 0;
+  SET @eod_step = 'ap_process_stock_returns';
 
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_stock_returns: Begin');
 
-  SELECT date_today, date_last_trading_day
-  INTO   var_date_today, var_date_last_trading_day
-  FROM   setup_dates;
+  SET var_date_today = (SELECT date_today FROM setup_dates LIMIT 1);
 
   INSERT INTO stock_price_movement (ticker)
-  (SELECT ticker FROM stock_universe WHERE (is_bse500 = 1 OR is_nse500 = 1) AND
-   ticker NOT IN (SELECT ticker FROM stock_price_movement));
+  (SELECT name FROM daily_data_s a WHERE date = var_date_today AND
+   name NOT IN (SELECT ticker FROM stock_price_movement));
 
   UPDATE stock_price_movement
-  SET CMP = 0, 52w_min = 0, 52w_max = 0, up_52w_min = 0, down_52w_max = 0,
-      return_1D = 0, return_1W = 0, return_2W = 0, return_1M = 0, return_2M = 0,
-      return_3M = 0, return_6M = 0, return_9M = 0, return_1Y = 0, return_2Y = 0,
-      return_3Y = 0, return_5Y = 0, return_10Y = 0, return_YTD = 0,
+  SET CMP = 0, 52w_min = 0, 52w_max = 0, up_52w_min = NULL, down_52w_max = NULL,
+      return_1D = NULL, return_1W = NULL, return_2W = NULL, return_1M = NULL, return_2M = NULL,
+      return_3M = NULL, return_6M = NULL, return_9M = NULL, return_1Y = NULL, return_2Y = NULL,
+      return_3Y = NULL, return_5Y = NULL, return_10Y = NULL, return_YTD = NULL,
       1w_min = 0, 1w_max = 0, 2w_min = 0, 2w_max = 0, 1m_min = 0, 1m_max = 0,
-      2m_min = 0, 1m_max = 0, 3m_min = 0, 3m_max = 0, 6m_min = 0, 6m_max = 0;
+      2m_min = 0, 2m_max = 0, 3m_min = 0, 3m_max = 0, 6m_min = 0, 6m_max = 0;
 
   SET var_date_1_w_before = date_sub(var_date_today, INTERVAL 7 DAY);
   SET var_date_2_w_before = date_sub(var_date_today, INTERVAL 14 DAY);
@@ -5861,9 +5939,40 @@ BEGIN
   SET var_date_10_yr_before = date_sub(var_date_today, INTERVAL 120 MONTH);
   SET var_date_current_year_start = Makedate(Year(var_date_today), 1);
 
-  OPEN stock_price_movement_cursor;
+  -- Every NSE symbol with its first / last date and the ISIN on its last date (index-only scan, a few seconds)
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_symbol;
+  CREATE TEMPORARY TABLE tmp_spm_symbol (
+    sym        VARCHAR(30) COLLATE utf8_unicode_ci NOT NULL,
+    first_date DATE,
+    last_date  DATE,
+    isin       VARCHAR(20) COLLATE utf8_unicode_ci DEFAULT '',
+    PRIMARY KEY (sym),
+    KEY (isin)
+  ) ENGINE = MEMORY DEFAULT CHARSET = utf8 COLLATE = utf8_unicode_ci;
 
-  SET var_finished              = 0;
+  INSERT INTO tmp_spm_symbol (sym, first_date, last_date, isin)
+  SELECT s.nse_ticker, s.d0, s.d1, IFNULL(n.isin_code, '')
+  FROM   (SELECT nse_ticker, MIN(date) d0, MAX(date) d1
+          FROM   nse_price_history
+          WHERE  date <= var_date_today
+          GROUP BY nse_ticker) s
+         JOIN nse_price_history n ON n.nse_ticker = s.nse_ticker AND n.date = s.d1;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_cand;
+  CREATE TEMPORARY TABLE tmp_spm_cand (
+    sym       VARCHAR(30) COLLATE utf8_unicode_ci NOT NULL,
+    PRIMARY KEY (sym)
+  ) ENGINE = MEMORY DEFAULT CHARSET = utf8 COLLATE = utf8_unicode_ci;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_price;
+  CREATE TEMPORARY TABLE tmp_spm_price (
+    date        DATE NOT NULL,
+    close_price DECIMAL(20,3),
+    PRIMARY KEY (date)
+  ) ENGINE = MEMORY;
+
+  OPEN stock_price_movement_cursor;
+  SET var_finished = 0;
 
  FETCH_DATA:
   LOOP
@@ -5874,927 +5983,146 @@ BEGIN
       LEAVE fetch_data;
     END IF;
 
-	SELECT count(1)
-	INTO var_count
-	FROM stock_universe
-	WHERE nse_code = var_ticker;
+    -- stock_universe row: by ticker, else by nse_code (aggregates always return one row, so no NOT FOUND)
+    SELECT MAX(ticker), MAX(nse_code), MAX(ticker_old), MAX(bse_code), MAX(isin_code)
+    INTO   var_su_ticker, var_su_nse, var_su_old, var_su_bse, var_su_isin
+    FROM   stock_universe
+    WHERE  ticker = var_ticker;
 
-    IF (var_count > 0) THEN
-		SET var_is_nse_ticker = 'Y';
-	ELSE
-		SET var_is_nse_ticker = 'N';
+    IF (var_su_ticker IS NULL) THEN
+      SELECT MAX(ticker), MAX(nse_code), MAX(ticker_old), MAX(bse_code), MAX(isin_code)
+      INTO   var_su_ticker, var_su_nse, var_su_old, var_su_bse, var_su_isin
+      FROM   stock_universe
+      WHERE  nse_code = var_ticker;
     END IF;
 
-    SET var_count = 0;
-    SET var_price_today = 0;
+    -- NSE symbols for this company
+    DELETE FROM tmp_spm_cand;
+    INSERT IGNORE INTO tmp_spm_cand (sym)
+    SELECT sym FROM tmp_spm_symbol
+    WHERE  sym IN (var_ticker, IFNULL(var_su_ticker, ''), IFNULL(var_su_nse, ''), IFNULL(var_su_old, ''));
 
-	IF (var_is_nse_ticker = 'Y') THEN
-		SELECT count(1)
-		INTO var_count
-		FROM nse_price_history
-		WHERE nse_ticker = var_ticker AND
-        date = var_date_today;
-
-        IF (var_count > 0) THEN
-			SELECT close_price
-			INTO var_price_today
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date = var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_1w_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_1_w_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_1w_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_1_w_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_2w_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_2_w_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_2w_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_2_w_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_1m_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_1_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_1m_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_1_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_2m_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_2_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_2m_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_2_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_3m_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_3_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_3m_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_3_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_6m_min
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_6_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_6m_max
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date between var_date_6_mt_before and var_date_today;
-
-        END IF;
-    ELSE
-		SELECT count(1)
-		INTO var_count
-		FROM bse_price_history
-		WHERE bse_ticker = var_ticker AND
-        date = var_date_today;
-
-        IF (var_count > 0) THEN
-			SELECT close_price
-			INTO var_price_today
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date = var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_1w_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_1_w_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_1w_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_1_w_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_2w_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_2_w_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_2w_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_2_w_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_1m_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_1_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_1m_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_1_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_2m_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_2_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_2m_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_2_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_3m_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_3_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_3m_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_3_mt_before and var_date_today;
-
-			SELECT min(close_price)
-			INTO var_price_6m_min
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_6_mt_before and var_date_today;
-
-			SELECT max(close_price)
-			INTO var_price_6m_max
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date between var_date_6_mt_before and var_date_today;
-
-        END IF;
+    -- The company's ISIN: stock_universe's if NSE knows it, else the ISIN of the symbol that traded last
+    SET var_isin = NULL;
+    IF (IFNULL(var_su_isin, '') <> '') THEN
+      SET var_isin = (SELECT MAX(isin) FROM tmp_spm_symbol WHERE isin = var_su_isin);
+    END IF;
+    IF (var_isin IS NULL) THEN
+      SET var_isin = (SELECT s.isin
+                      FROM   tmp_spm_cand c JOIN tmp_spm_symbol s ON s.sym = c.sym
+                      WHERE  s.isin <> ''
+                      ORDER BY s.last_date DESC
+                      LIMIT 1);
     END IF;
 
-    UPDATE stock_price_movement
-    SET CMP = var_price_today, 1w_min = var_price_1w_min, 1w_max = var_price_1w_max,
-    2w_min = var_price_2w_min, 2w_max = var_price_2w_max,
-    1m_min = var_price_1m_min, 1m_max = var_price_1m_max,
-    2m_min = var_price_2m_min, 2m_max = var_price_2m_max,
-    3m_min = var_price_3m_min, 3m_max = var_price_3m_max,
-    6m_min = var_price_6m_min, 6m_max = var_price_6m_max
-    WHERE ticker = var_ticker;
+    IF (IFNULL(var_isin, '') <> '') THEN
+      -- add the company's other symbols (ticker changes), drop symbols that belong to another company
+      INSERT IGNORE INTO tmp_spm_cand (sym)
+      SELECT sym FROM tmp_spm_symbol WHERE isin = var_isin;
 
-    SET var_price_history = 0;
-
-	IF (var_price_today > 0 AND var_is_nse_ticker = 'Y') THEN
-		SELECT count(1)
-		INTO var_count
-		FROM nse_price_history
-		WHERE nse_ticker = var_ticker AND
-		date = var_date_last_trading_day;
-
-		IF (var_count > 0) THEN
-			SELECT close_price
-			INTO var_price_history
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date = (SELECT MAX(date)
-					FROM nse_price_history
-					WHERE nse_ticker = var_ticker AND
-					date = var_date_last_trading_day);
-		END IF;
-	END IF;
-    IF (var_price_today > 0 AND var_is_nse_ticker = 'N') THEN
-		SELECT count(1)
-		INTO var_count
-		FROM bse_price_history
-		WHERE bse_ticker = var_ticker AND
-		date = var_date_last_trading_day;
-
-		IF (var_count > 0) THEN
-			SELECT close_price
-			INTO var_price_history
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date = (SELECT MAX(date)
-					FROM bse_price_history
-					WHERE bse_ticker = var_ticker AND
-					date = var_date_last_trading_day);
-		END IF;
+      DELETE c FROM tmp_spm_cand c JOIN tmp_spm_symbol s ON s.sym = c.sym
+      WHERE  s.isin <> '' AND s.isin <> var_isin;
     END IF;
 
-	-- INSERT INTO log_table
-	-- VALUES      (now(), concat('ap_process_stock_returns: var_ticker-', var_ticker, '-IsNSE?-',var_is_nse_ticker, '-CMP-', var_price_today, '-var_price_history-',var_price_history ));
+    SET var_nse_last = (SELECT MAX(s.last_date) FROM tmp_spm_cand c JOIN tmp_spm_symbol s ON s.sym = c.sym);
+    SET var_bse_last = (SELECT MAX(date) FROM bse_price_history
+                        WHERE  bse_ticker IN (var_ticker, IFNULL(var_su_bse, '')) AND date <= var_date_today);
 
-	IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-		UPDATE stock_price_movement
-		SET return_1D = ((var_price_today/var_price_history) - 1)*100
-		WHERE ticker = var_ticker;
+    DELETE FROM tmp_spm_price;
+    IF (var_nse_last IS NOT NULL AND (var_bse_last IS NULL OR var_nse_last >= var_bse_last)) THEN
+      -- rows are inserted newest symbol first, so on a shared date the symbol that traded last wins
+      INSERT IGNORE INTO tmp_spm_price (date, close_price)
+      SELECT n.date, n.close_price
+      FROM   tmp_spm_cand c
+             JOIN tmp_spm_symbol s ON s.sym = c.sym
+             JOIN nse_price_history n ON n.nse_ticker = c.sym
+      WHERE  n.date <= var_date_today AND n.close_price > 0
+      ORDER BY s.last_date DESC, n.date;
+    ELSEIF (var_bse_last IS NOT NULL) THEN
+      INSERT IGNORE INTO tmp_spm_price (date, close_price)
+      SELECT date, close_price
+      FROM   bse_price_history
+      WHERE  bse_ticker IN (var_ticker, IFNULL(var_su_bse, '')) AND date <= var_date_today AND close_price > 0
+      ORDER BY (bse_ticker = var_ticker) DESC, date;
     END IF;
 
-    IF (var_price_today <> 0) THEN
-		-- 1 Week Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_1_w_before AND
-			date > var_date_2_w_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_1_w_before AND
-			date > var_date_2_w_before;
-		END IF;
+    SET var_date_price_today = (SELECT MAX(date) FROM tmp_spm_price);
 
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_1_w_before AND
-						date > var_date_2_w_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_1_w_before AND
-						date > var_date_2_w_before);
-			END IF;
+    IF (var_date_price_today IS NOT NULL) THEN
+      SET var_price_today = (SELECT close_price FROM tmp_spm_price WHERE date = var_date_price_today);
 
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_1W = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
+      IF (var_date_price_today < date_sub(var_date_today, INTERVAL 7 DAY)) THEN
+        -- stale price: show the last price, no returns
+        UPDATE stock_price_movement SET CMP = var_price_today WHERE ticker = var_ticker;
+      ELSE
+        SET var_p_1d  = (SELECT close_price FROM tmp_spm_price WHERE date < var_date_price_today ORDER BY date DESC LIMIT 1);
+        SET var_p_1w  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_1_w_before  AND date > var_date_2_w_before  ORDER BY date DESC LIMIT 1);
+        SET var_p_2w  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_2_w_before  AND date > var_date_1_mt_before ORDER BY date DESC LIMIT 1);
+        SET var_p_1m  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_1_mt_before AND date > var_date_2_mt_before ORDER BY date DESC LIMIT 1);
+        SET var_p_2m  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_2_mt_before AND date > var_date_3_mt_before ORDER BY date DESC LIMIT 1);
+        SET var_p_3m  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_3_mt_before AND date > var_date_6_mt_before ORDER BY date DESC LIMIT 1);
+        SET var_p_6m  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_6_mt_before AND date > var_date_9_mt_before ORDER BY date DESC LIMIT 1);
+        SET var_p_9m  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_9_mt_before AND date > var_date_1_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_1y  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_1_yr_before AND date > var_date_2_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_2y  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_2_yr_before AND date > var_date_3_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_3y  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_3_yr_before AND date > var_date_5_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_5y  = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_5_yr_before AND date > var_date_10_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_10y = (SELECT close_price FROM tmp_spm_price WHERE date <= var_date_10_yr_before ORDER BY date DESC LIMIT 1);
+        SET var_p_ytd = (SELECT close_price FROM tmp_spm_price WHERE date <  var_date_current_year_start ORDER BY date DESC LIMIT 1);
 
-		END IF;
+        SET var_52w_min = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date > var_date_1_yr_before);
+        SET var_52w_max = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date > var_date_1_yr_before);
+        SET var_1w_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_1_w_before  AND var_date_today);
+        SET var_1w_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_1_w_before  AND var_date_today);
+        SET var_2w_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_2_w_before  AND var_date_today);
+        SET var_2w_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_2_w_before  AND var_date_today);
+        SET var_1m_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_1_mt_before AND var_date_today);
+        SET var_1m_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_1_mt_before AND var_date_today);
+        SET var_2m_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_2_mt_before AND var_date_today);
+        SET var_2m_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_2_mt_before AND var_date_today);
+        SET var_3m_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_3_mt_before AND var_date_today);
+        SET var_3m_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_3_mt_before AND var_date_today);
+        SET var_6m_min  = (SELECT MIN(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_6_mt_before AND var_date_today);
+        SET var_6m_max  = (SELECT MAX(close_price) FROM tmp_spm_price WHERE date BETWEEN var_date_6_mt_before AND var_date_today);
 
-		-- 2 Week Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_2_w_before AND
-			date > var_date_1_mt_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_2_w_before AND
-			date > var_date_1_mt_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_2_w_before AND
-						date > var_date_1_mt_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_2_w_before AND
-						date > var_date_1_mt_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_2W = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 1 Month Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_1_mt_before AND
-			date > var_date_2_mt_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_1_mt_before AND
-			date > var_date_2_mt_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_1_mt_before AND
-						date > var_date_2_mt_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_1_mt_before AND
-						date > var_date_2_mt_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_1M = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 2 Month Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_2_mt_before AND
-			date > var_date_3_mt_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_2_mt_before AND
-			date > var_date_3_mt_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_2_mt_before AND
-						date > var_date_3_mt_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_2_mt_before AND
-						date > var_date_3_mt_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_2M = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 3 Month Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_3_mt_before AND
-			date > var_date_6_mt_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_3_mt_before AND
-			date > var_date_6_mt_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_3_mt_before AND
-						date > var_date_6_mt_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_3_mt_before AND
-						date > var_date_6_mt_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_3M = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-		END IF;
-
-		-- 6 Month Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_6_mt_before AND
-			date > var_date_9_mt_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_6_mt_before AND
-			date > var_date_9_mt_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_6_mt_before AND
-						date > var_date_9_mt_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_6_mt_before AND
-						date > var_date_9_mt_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_6M = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 9 Month Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_9_mt_before AND
-			date > var_date_1_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_9_mt_before AND
-			date > var_date_1_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_9_mt_before AND
-						date > var_date_1_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_9_mt_before AND
-						date > var_date_1_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_9M = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 1 Year Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_1_yr_before AND
-			date > var_date_2_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_1_yr_before AND
-			date > var_date_2_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_1_yr_before AND
-						date > var_date_2_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_1_yr_before AND
-						date > var_date_2_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_1Y = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-		END IF;
-
-		-- 52W High & Low
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_today AND
-			date > var_date_1_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_today AND
-			date > var_date_1_yr_before;
-		END IF;
-
-		IF (var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT min(close_price), max(close_price)
-				INTO var_52w_min, var_52w_max
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker
-				AND date > var_date_1_yr_before;
-			ELSE
-				SELECT min(close_price), max(close_price)
-				INTO var_52w_min, var_52w_max
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker
-				AND date > var_date_1_yr_before;
-			END IF;
-
-			IF (var_price_today <> 0 AND var_52w_min <> 0 AND var_52w_max <> 0) THEN
-				UPDATE stock_price_movement
-				SET 52w_min = var_52w_min, 52w_max = var_52w_max,
-				up_52w_min = ((var_price_today/var_52w_min) - 1)*100,
-				down_52w_max = ((var_price_today/var_52w_max) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 2 Year Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_2_yr_before AND
-			date > var_date_3_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_2_yr_before AND
-			date > var_date_3_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_2_yr_before AND
-						date > var_date_3_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_2_yr_before AND
-						date > var_date_3_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_2Y = (pow((var_price_today/var_price_history), 0.5) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 3 Year Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_3_yr_before AND
-			date > var_date_5_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_3_yr_before AND
-			date > var_date_5_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_3_yr_before AND
-						date > var_date_5_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_3_yr_before AND
-						date > var_date_5_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_3Y = (pow((var_price_today/var_price_history), (1/3)) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 5 Year Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_5_yr_before AND
-			date > var_date_10_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_5_yr_before AND
-			date > var_date_10_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_5_yr_before AND
-						date > var_date_10_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_5_yr_before AND
-						date > var_date_10_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_5Y = (pow((var_price_today/var_price_history), 0.2) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- 10 Year Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date <= var_date_10_yr_before;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date <= var_date_10_yr_before;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date <= var_date_10_yr_before);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date <= var_date_10_yr_before);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_10Y = (pow((var_price_today/var_price_history), 0.1) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
-
-		-- YTD Change
-		SET var_count = 0;
-		IF (var_is_nse_ticker = 'Y') THEN
-			SELECT count(1)
-			INTO var_count
-			FROM nse_price_history
-			WHERE nse_ticker = var_ticker AND
-			date < var_date_current_year_start;
-		ELSE
-			SELECT count(1)
-			INTO var_count
-			FROM bse_price_history
-			WHERE bse_ticker = var_ticker AND
-			date < var_date_current_year_start;
-		END IF;
-
-		IF(var_count > 0) THEN
-			IF (var_is_nse_ticker = 'Y') THEN
-				SELECT close_price
-				INTO var_price_history
-				FROM nse_price_history
-				WHERE nse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM nse_price_history
-						WHERE nse_ticker = var_ticker AND
-						date < var_date_current_year_start);
-			ELSE
-				SELECT close_price
-				INTO var_price_history
-				FROM bse_price_history
-				WHERE bse_ticker = var_ticker AND
-				date = (SELECT MAX(date)
-						FROM bse_price_history
-						WHERE bse_ticker = var_ticker AND
-						date < var_date_current_year_start);
-			END IF;
-
-			IF (var_price_today <> 0 AND var_price_history <> 0) THEN
-				UPDATE stock_price_movement
-				SET return_YTD = ((var_price_today/var_price_history) - 1)*100
-				WHERE ticker = var_ticker;
-			END IF;
-
-		END IF;
+        UPDATE stock_price_movement
+        SET    CMP        = var_price_today,
+               return_1D  = ((var_price_today / var_p_1d)  - 1) * 100,
+               return_1W  = ((var_price_today / var_p_1w)  - 1) * 100,
+               return_2W  = ((var_price_today / var_p_2w)  - 1) * 100,
+               return_1M  = ((var_price_today / var_p_1m)  - 1) * 100,
+               return_2M  = ((var_price_today / var_p_2m)  - 1) * 100,
+               return_3M  = ((var_price_today / var_p_3m)  - 1) * 100,
+               return_6M  = ((var_price_today / var_p_6m)  - 1) * 100,
+               return_9M  = ((var_price_today / var_p_9m)  - 1) * 100,
+               return_1Y  = ((var_price_today / var_p_1y)  - 1) * 100,
+               return_2Y  = (pow(var_price_today / var_p_2y, 0.5)    - 1) * 100,
+               return_3Y  = (pow(var_price_today / var_p_3y, (1/3))  - 1) * 100,
+               return_5Y  = (pow(var_price_today / var_p_5y, 0.2)    - 1) * 100,
+               return_10Y = (pow(var_price_today / var_p_10y, 0.1)   - 1) * 100,
+               return_YTD = ((var_price_today / var_p_ytd) - 1) * 100,
+               52w_min    = IFNULL(var_52w_min, 0),
+               52w_max    = IFNULL(var_52w_max, 0),
+               up_52w_min   = ((var_price_today / var_52w_min) - 1) * 100,
+               down_52w_max = ((var_price_today / var_52w_max) - 1) * 100,
+               1w_min = IFNULL(var_1w_min, 0), 1w_max = IFNULL(var_1w_max, 0),
+               2w_min = IFNULL(var_2w_min, 0), 2w_max = IFNULL(var_2w_max, 0),
+               1m_min = IFNULL(var_1m_min, 0), 1m_max = IFNULL(var_1m_max, 0),
+               2m_min = IFNULL(var_2m_min, 0), 2m_max = IFNULL(var_2m_max, 0),
+               3m_min = IFNULL(var_3m_min, 0), 3m_max = IFNULL(var_3m_max, 0),
+               6m_min = IFNULL(var_6m_min, 0), 6m_max = IFNULL(var_6m_max, 0)
+        WHERE  ticker = var_ticker;
+      END IF;
     END IF;
+
+    SET var_finished = 0;
   END LOOP fetch_data;
 
   CLOSE stock_price_movement_cursor;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_symbol;
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_cand;
+  DROP TEMPORARY TABLE IF EXISTS tmp_spm_price;
 
   DELETE FROM stock_price_movement_history WHERE date = var_date_today;
   INSERT INTO stock_price_movement_history (date, ticker, return_1D, return_1W, return_2W, return_1M)
@@ -6803,13 +6131,12 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_stock_returns: End');
 
-  commit;
-
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_process_stock_returns_history;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_process_stock_returns_history`()
+CREATE PROCEDURE ap_process_stock_returns_history()
 BEGIN
 
   DECLARE var_finished, var_count INT DEFAULT 0;
@@ -7117,8 +6444,9 @@ END LOOP fetch_date;
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_set_market_cap_rank;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_set_market_cap_rank`(
+CREATE PROCEDURE ap_set_market_cap_rank(
    IN pi_date_today       DATE,
    IN pi_date_prior   DATE)
 BEGIN
@@ -7148,17 +6476,19 @@ BEGIN
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS ap_update_wealth_data;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `ap_update_wealth_data`()
+CREATE PROCEDURE ap_update_wealth_data()
 BEGIN
 
   DECLARE var_date_today DATE;
 
   SET SQL_SAFE_UPDATES          = 0;
-
+  
+  SET @eod_step = 'ap_update_wealth_data';
   INSERT INTO log_table
   VALUES      (now(), 'ap_update_wealth_data: Begin');
-
+  
   UPDATE setup_dates
   SET    date_last_trading_day            = (SELECT Max(date)
                                              FROM   nse_price_history
@@ -7181,133 +6511,133 @@ BEGIN
   SELECT date_today -- , date_last_trading_day, date_start_current_fin_year
   INTO   var_date_today -- , var_date_last_trading_day, var_date_start_current_fin_year
   FROM   setup_dates;
-
+  
   -- Call process SIPs
   call ap_process_sips;
   -- end call process SIPs
-
+  
   -- update portfolio data
    -- update CMP of FD
   UPDATE portfolio_holdings
   SET    cmp = total_cost + (maturity_value - total_cost) * (DATEDIFF(var_date_today, buy_date) / DATEDIFF(maturity_date, buy_date))
   WHERE  maturity_date > var_date_today
   AND asset_classid in (201010, 202010, 203010);
-
-  -- CMP of stocks
+  
+  -- CMP of stocks 
   UPDATE portfolio_holdings a, nse_price_history b
   SET    a.cmp = b.close_price
   WHERE  a.ticker = b.nse_ticker AND b.date = var_date_today;
-
+  
   UPDATE portfolio_holdings a, bse_price_history b
   SET    a.cmp = b.close_price
   WHERE  a.ticker = b.bse_ticker AND b.date = var_date_today;
-
+  
   UPDATE portfolio_holdings a, mutual_fund_nav_history b
   SET    a.cmp = b.nav
   WHERE  a.ticker = b.scheme_code AND b.date = var_date_today;
-
+  
   -- query to update asset_classid, name, short_name, subindustryid
-  UPDATE portfolio_holdings a, stock_universe b
-  SET a.asset_classid = b.asset_classid,
-      a.name = b.name,
-      a.short_name = b.short_name,
-      a.subindustryid = b.subindustryid
+  UPDATE portfolio_holdings a, stock_universe b 
+  SET a.asset_classid = b.asset_classid, 
+      a.name = b.name, 
+      a.short_name = b.short_name, 
+      a.subindustryid = b.subindustryid 
   WHERE a.ticker = b.ticker;
-
+  
   -- query to update CMP, market_vaue, net_profit & absolute_return
-  UPDATE portfolio_holdings a
-  SET total_cost = (quantity * rate) + brokerage + tax,
-      net_rate = total_cost/quantity,
-      market_value = cmp * quantity,
-      net_profit = market_value - total_cost,
-      holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2),
-      absolute_return = round((market_value / total_cost) - 1, 4),
+  UPDATE portfolio_holdings a 
+  SET total_cost = (quantity * rate) + brokerage + tax, 
+      net_rate = total_cost/quantity, 
+      market_value = cmp * quantity, 
+      net_profit = market_value - total_cost, 
+      holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2), 
+      absolute_return = round((market_value / total_cost) - 1, 4), 
       annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 4)
   WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050')
   AND holding_period > 1;
-
-  UPDATE portfolio_holdings a
-  SET total_cost = (quantity * rate) + brokerage + tax,
-      net_rate = total_cost/quantity,
-      market_value = cmp * quantity,
-      net_profit = market_value - total_cost,
-      holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2),
-      absolute_return = round((market_value / total_cost) - 1, 4),
+  
+  UPDATE portfolio_holdings a 
+  SET total_cost = (quantity * rate) + brokerage + tax, 
+      net_rate = total_cost/quantity, 
+      market_value = cmp * quantity, 
+      net_profit = market_value - total_cost, 
+      holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2), 
+      absolute_return = round((market_value / total_cost) - 1, 4), 
       annualized_return = absolute_return
   WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050')
   AND holding_period <= 1;
-
-  UPDATE portfolio_historical_holdings a
-  SET total_cost = (quantity * rate) + brokerage + tax,
-      net_rate = total_cost/quantity,
-      net_sell = (quantity *sell_rate) - brokerage_sell - tax_sell,
-      net_sell_rate = net_sell/quantity,
-      net_profit = net_sell - total_cost,
-      holding_period = ROUND((DATEDIFF(sell_date, buy_date) / 365.25), 2),
-      absolute_return = round((net_sell / total_cost) - 1, 4),
+  
+  UPDATE portfolio_historical_holdings a 
+  SET total_cost = (quantity * rate) + brokerage + tax, 
+      net_rate = total_cost/quantity, 
+      net_sell = (quantity *sell_rate) - brokerage_sell - tax_sell, 
+      net_sell_rate = net_sell/quantity, 
+      net_profit = net_sell - total_cost, 
+      holding_period = ROUND((DATEDIFF(sell_date, buy_date) / 365.25), 2), 
+      absolute_return = round((net_sell / total_cost) - 1, 4), 
       annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 4)
   WHERE holding_period > 1;
-
-  UPDATE portfolio_historical_holdings a
-  SET total_cost = (quantity * rate) + brokerage + tax,
-      net_rate = total_cost/quantity,
-      net_sell = (quantity *sell_rate) - brokerage_sell - tax_sell,
-      net_sell_rate = net_sell/quantity,
-      net_profit = net_sell - total_cost,
-      holding_period = ROUND((DATEDIFF(sell_date, buy_date) / 365.25), 2),
-      absolute_return = round((net_sell / total_cost) - 1, 4),
+   
+  UPDATE portfolio_historical_holdings a 
+  SET total_cost = (quantity * rate) + brokerage + tax, 
+      net_rate = total_cost/quantity, 
+      net_sell = (quantity *sell_rate) - brokerage_sell - tax_sell, 
+      net_sell_rate = net_sell/quantity, 
+      net_profit = net_sell - total_cost, 
+      holding_period = ROUND((DATEDIFF(sell_date, buy_date) / 365.25), 2), 
+      absolute_return = round((net_sell / total_cost) - 1, 4), 
       annualized_return = absolute_return
   WHERE holding_period <= 1;
 
   DELETE FROM portfolio_value_history
   WHERE  date = var_date_today;
-
+  
   INSERT INTO portfolio_value_history
     (SELECT   memberid, portfolioid, var_date_today, TRUNCATE(SUM(market_value), 2)
       FROM     portfolio_holdings
       GROUP BY memberid, portfolioid);
-
+      
   DELETE FROM portfolio_asset_allocation
   WHERE  date = var_date_today;
-
+  
   INSERT INTO portfolio_asset_allocation
     SELECT   memberid, portfolioid, var_date_today, b.asset_class_group, round(sum(market_value), 2), 0.0
     FROM     portfolio_holdings a, asset_classification b
     WHERE a.asset_classid = b.classid
     GROUP BY a.memberid, a.portfolioid, b.asset_class_group;
-
-  UPDATE portfolio_asset_allocation a, portfolio_value_history b
-  SET a.value_percent = (a.value/b.value)
-  WHERE a.memberid = b.memberid
-  AND a.portfolioid = b.portfolioid
+    
+  UPDATE portfolio_asset_allocation a, portfolio_value_history b 
+  SET a.value_percent = (a.value/b.value) 
+  WHERE a.memberid = b.memberid 
+  AND a.portfolioid = b.portfolioid 
   AND a.date = b.date
   AND b.date = var_date_today;
-
+    
   call ap_process_portfolio_returns;
   -- call ap_process_benchmark_returns;
-
+  
   UPDATE portfolio a
-  SET a.net_investment = (SELECT SUM(b.cashflow)*-1
-                          FROM portfolio_cashflow b
-                          GROUP BY b.memberid, b.portfolioid
-                          HAVING b.memberid = a.memberid
+  SET a.net_investment = (SELECT SUM(b.cashflow)*-1 
+                          FROM portfolio_cashflow b 
+                          GROUP BY b.memberid, b.portfolioid 
+                          HAVING b.memberid = a.memberid 
 						  AND b.portfolioid = a.portfolioid);
-
+  
   UPDATE portfolio a, portfolio_value_history b
   SET a.market_value = b.value,
 	  a.net_profit = b.value - a.net_investment,
-      a.holding_period = ROUND((DATEDIFF(var_date_today, a.start_date) / 365.25), 2),
+      a.holding_period = ROUND((DATEDIFF(var_date_today, a.start_date) / 365.25), 2), 
       a.absolute_return = round((b.value / a.net_investment) - 1, 4)
-  WHERE a.memberid = b.memberid
+  WHERE a.memberid = b.memberid 
   AND a.portfolioid = b.portfolioid
   AND b.date = var_date_today;
-
+  
   UPDATE portfolio a, portfolio_twrr_summary b
   SET a.annualized_return = returns_twrr_since_inception
-  WHERE a.memberid = b.memberid
+  WHERE a.memberid = b.memberid 
   AND a.portfolioid = b.portfolioid
   AND b.benchmarkid = 0;
-
+      
   -- update Wealth_details
   -- update CMP of FD
   UPDATE wealth_details
@@ -7315,43 +6645,49 @@ BEGIN
   WHERE  maturity_date > var_date_today
   AND asset_classid in (201010, 202010, 203010);
 
-  -- CMP of stocks
+  -- CMP of stocks 
   UPDATE wealth_details a, nse_price_history b
   SET    a.cmp = b.close_price
   WHERE  a.ticker = b.nse_ticker AND b.date = var_date_today;
-
+  
   UPDATE wealth_details a, bse_price_history b
   SET    a.cmp = b.close_price
   WHERE  a.ticker = b.bse_ticker AND b.date = var_date_today;
-
+  
   UPDATE wealth_details a, mutual_fund_nav_history b
   SET    a.cmp = b.nav
   WHERE  a.ticker = b.scheme_code AND b.date = var_date_today;
-
-  -- DELETE and INSERT from portfolios
-  DELETE FROM wealth_details
-  -- WHERE (memberid, buy_date, ticker)
+  
+  -- DELETE and INSERT from portfolios 
+  DELETE FROM wealth_details 
+  -- WHERE (memberid, buy_date, ticker) 
   -- IN (SELECT memberid, start_date, concat(memberid,'-',portfolioid) FROM portfolio WHERE status = 'Active');
-  WHERE (memberid, ticker)
+  WHERE (memberid, ticker) 
   IN (SELECT memberid, concat(memberid,'-',portfolioid) FROM portfolio WHERE status = 'Active');
-
+  
   INSERT INTO wealth_details
-  (SELECT a.memberid, start_date, concat(a.memberid,'-',a.portfolioid), a.description, a.description, asset_classid, 0, 1, net_investment, 0, 0, net_investment, net_investment, market_value, market_value, holding_period, net_profit, absolute_return, annualized_return, 0, '2000-01-01', var_date_today, 0, 0
-   FROM portfolio a, composite b
-   WHERE a.compositeid = b.compositeid
+  (SELECT a.memberid, start_date, concat(a.memberid,'-',a.portfolioid), a.description, a.description, asset_classid, 0, 1, net_investment, 0, 0, net_investment, net_investment, market_value, market_value, holding_period, net_profit, absolute_return, annualized_return, 0, '2000-01-01', var_date_today, 0, 0 
+   FROM portfolio a, composite b 
+   WHERE a.compositeid = b.compositeid 
    AND a.status = 'Active'
    AND (a.memberid, a.portfolioid, a.start_date) NOT IN (SELECT memberid, SUBSTRING_INDEX(ticker,'-',-1), buy_date FROM wealth_details));
-
+   
   -- query to update CMP, market_vaue, net_profit & absolute_return
   UPDATE wealth_details
   SET    market_value = cmp * quantity,
          net_profit = market_value - total_cost,
          holding_period = ROUND((DATEDIFF(var_date_today, buy_date) / 365.25), 2),
-         absolute_return = round((market_value / total_cost) - 1, 4),
-         annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 4)
+         absolute_return = round((market_value / total_cost) - 1, 4) -- ,
+         -- annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 4)
   WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050')
   AND holding_period > 1;
-
+  
+  UPDATE wealth_details
+  SET    annualized_return = round(pow((absolute_return + 1), (1 / holding_period)) - 1, 4)
+  WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050')
+  AND holding_period > 1
+  AND absolute_return > 0;
+  
   UPDATE wealth_details
   SET    market_value = cmp * quantity,
          net_profit = market_value - total_cost,
@@ -7360,59 +6696,60 @@ BEGIN
          annualized_return = absolute_return
   WHERE asset_classid not in ('101010', '101020', '201010', '202010', '203010', '203020', '203050')
   AND holding_period <= 1;
-
+  
   UPDATE mutual_fund_universe a, mutual_fund_nav_history b
   SET a.latest_nav = b.nav
   WHERE a.scheme_code = b.scheme_code and b.date = var_date_today;
-
-  UPDATE stock_universe a, nse_price_history b
+  
+  UPDATE stock_universe a, nse_price_history b 
   SET a.latest_price = b.close_price, a.date_latest_price = var_date_today
   WHERE a.ticker = b.nse_ticker
   AND b.date = var_date_today;
-
-  UPDATE stock_universe a, bse_price_history b
+  
+  UPDATE stock_universe a, bse_price_history b 
   SET a.latest_price = b.close_price, a.date_latest_price = var_date_today
   WHERE a.ticker = b.bse_ticker
   AND b.date = var_date_today;
-
+  
   DELETE FROM wealth_history
   WHERE  date = var_date_today;
-
+  
   INSERT INTO wealth_history
     (SELECT   memberid, var_date_today, TRUNCATE(SUM(market_value), 2)
       FROM     wealth_details
       GROUP BY memberid);
-
+  
   DELETE FROM wealth_asset_allocation_history
   WHERE  date = var_date_today;
-
+  
   INSERT INTO wealth_asset_allocation_history
     SELECT   memberid, var_date_today, b.asset_class_group, round(sum(market_value), 2), 0.0
     FROM     wealth_details a, asset_classification b
     WHERE a.asset_classid = b.classid
     GROUP BY a.memberid, b.asset_class_group;
-
-  UPDATE wealth_asset_allocation_history a, wealth_history b
-  SET a.value_percent = (a.value/b.value)
-  WHERE a.memberid = b.memberid
+    
+  UPDATE wealth_asset_allocation_history a, wealth_history b 
+  SET a.value_percent = (a.value/b.value) 
+  WHERE a.memberid = b.memberid 
   AND a.date = b.date
   AND b.date = var_date_today;
 
   INSERT INTO log_table
   VALUES      (now(), 'ap_update_wealth_data: End');
-
-  commit;
-
+  
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
+  
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS populate_table_row_count;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `populate_table_row_count`()
+CREATE PROCEDURE populate_table_row_count()
 BEGIN
   DECLARE done INT DEFAULT FALSE;
-
+  
   DECLARE tablename VARCHAR(64);
-
+  
   DECLARE cur1 CURSOR FOR
     SELECT table_name
     FROM information_schema.tables
@@ -7440,8 +6777,9 @@ BEGIN
 END$$
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS update_daily_data_s_name;
 DELIMITER $$
-CREATE DEFINER=`towdevuser`@`localhost` PROCEDURE `update_daily_data_s_name`()
+CREATE PROCEDURE update_daily_data_s_name()
 BEGIN
     DECLARE done INT DEFAULT FALSE;
     DECLARE var_ticker VARCHAR(255);

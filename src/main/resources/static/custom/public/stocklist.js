@@ -116,6 +116,12 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
     });
     $interval(function () { loadLive(false); }, LIVE_TTL, 0, false);
 
+    // a return as '12.3%', or '-' when there is no price for that period (stock_price_movement stores NULL)
+    $scope.retPct = function (value) {
+        if (value === null || value === undefined || value === '' || isNaN(value)) return '-';
+        return $filter('number')(Number(value), 1) + '%';
+    };
+
     // soft green / red cell background; value and cap in the same unit (percent), cap = value for the darkest shade
     $scope.heat = function (value, cap) {
         if (value === null || value === undefined || value === '' || isNaN(value)) return {};

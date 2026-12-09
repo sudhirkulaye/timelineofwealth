@@ -1,4 +1,5 @@
 DROP PROCEDURE IF EXISTS ap_process_stock_returns_history;
+DELIMITER $$
 CREATE PROCEDURE ap_process_stock_returns_history()
 BEGIN
 
@@ -304,4 +305,5 @@ END LOOP fetch_date;
 
   commit;
 
-END
+END$$
+DELIMITER ;

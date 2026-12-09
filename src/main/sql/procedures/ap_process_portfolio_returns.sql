@@ -1,4 +1,5 @@
 DROP PROCEDURE IF EXISTS ap_process_portfolio_returns;
+DELIMITER $$
 CREATE PROCEDURE ap_process_portfolio_returns( /*
     IN pi_memberid   INT,
     IN pi_portfolioid    INT*/
@@ -40,6 +41,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES = 0;
 
+  SET @eod_step = 'ap_process_portfolio_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_portfolio_returns: Begin');
 
@@ -2530,6 +2532,7 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_portfolio_returns: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
-END
+END$$
+DELIMITER ;

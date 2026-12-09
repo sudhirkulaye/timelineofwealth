@@ -511,7 +511,9 @@ public class DownloadEODFiles {
                 if(!(series.equalsIgnoreCase("EQ") ||
                         series.equalsIgnoreCase("BM") ||
                         series.equalsIgnoreCase("SM") ||
-                        series.equalsIgnoreCase("BE"))){
+                        series.equalsIgnoreCase("BE") ||
+                        series.equalsIgnoreCase("RR") ||  // REITs
+                        series.equalsIgnoreCase("IV"))){ // InvITs
                     continue;
                 }
                 SimpleDateFormat format = new SimpleDateFormat("dd-MMM-yyyy");

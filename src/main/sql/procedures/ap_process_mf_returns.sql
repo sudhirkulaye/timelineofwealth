@@ -20,6 +20,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES          = 0;
 
+  SET @eod_step = 'ap_process_mf_returns';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_mf_returns: Begin');
 
@@ -175,7 +176,7 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_mf_returns: End');
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
 
 END$$
 DELIMITER ;

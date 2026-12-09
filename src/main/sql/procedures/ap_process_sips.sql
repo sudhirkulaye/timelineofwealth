@@ -23,6 +23,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES          = 0;
 
+  SET @eod_step = 'ap_process_sips';
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_sips: Begin');
   
@@ -258,7 +259,7 @@ BEGIN
 
   CLOSE sip_process_log_cursor;
 
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
   
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_sips: End');

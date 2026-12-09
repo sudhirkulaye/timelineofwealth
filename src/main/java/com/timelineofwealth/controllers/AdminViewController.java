@@ -225,7 +225,9 @@ public class AdminViewController {
                 if(!(series.equalsIgnoreCase("EQ") ||
                         series.equalsIgnoreCase("BM") ||
                         series.equalsIgnoreCase("SM") ||
-                        series.equalsIgnoreCase("BE"))){
+                        series.equalsIgnoreCase("BE") ||
+                        series.equalsIgnoreCase("RR") ||  // REITs
+                        series.equalsIgnoreCase("IV"))){ // InvITs
                     continue;
                 }
                 SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
@@ -1551,21 +1553,33 @@ public class AdminViewController {
     }
 
     @RequestMapping(value=("/admin/eodprocsstatus"),method=RequestMethod.POST)
-    public String eodProcsStatus(Model model, @RequestParam("confirmation") String confirmation){
+    public String eodProcsStatus(Model model, @RequestParam("confirmation") String confirmation,
+                                 @AuthenticationPrincipal UserDetails userDetails){
+        String message;
         if (confirmation.equalsIgnoreCase("yes")) {
-            StoredProcedureQuery storedProcedure = entityManager.createStoredProcedureQuery(AP_PROCESS_EOD);
-            storedProcedure.setHint("javax.persistence.query.timeout", 1000000); //16.67 mins for timeout
-            boolean result = storedProcedure.execute();
-            if (!result) {
-                model.addAttribute("message", "Successfully ran EOD procedures");
-            } else {
-                model.addAttribute("message", "Failed to run EOD procedures successfully. Check log_table.");
+            // ap_process_eod runs as one transaction: on a MySQL error it rolls back, writes
+            // 'ap_process_eod: FAILED in <step>: <error>' to log_table and raises the error, which arrives here
+            // as an exception. (execute()'s return value only says whether a result set came back.)
+            try {
+                StoredProcedureQuery storedProcedure = entityManager.createStoredProcedureQuery(AP_PROCESS_EOD);
+                storedProcedure.setHint("javax.persistence.query.timeout", 1000000); //16.67 mins for timeout
+                storedProcedure.execute();
+                message = "Successfully ran EOD procedures";
+            } catch (RuntimeException e) {
+                Throwable root = e;
+                while (root.getCause() != null && root.getCause() != root) {
+                    root = root.getCause();
+                }
+                logger.error("ap_process_eod failed", e);
+                message = "EOD FAILED: " + root.getMessage()
+                        + " - the site keeps the previous EOD figures. Details in log_table.";
             }
-            return "admin/eodprocs";
         } else {
-            model.addAttribute("message", "Please confirm Yes/No to process daily data");
-            return "admin/eodprocs";
+            message = "Please confirm Yes/No to process daily data";
         }
+        String page = eodProcs(model, userDetails);  // refresh the data status shown on the page
+        model.addAttribute("message", message);
+        return page;
     }
 
     @RequestMapping(value = "/admin/oneclickupload")

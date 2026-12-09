@@ -49,7 +49,7 @@
 <link href="../../static/custom/public/tablescroll.css" th:href="@{/custom/public/tablescroll.css(v=20261128)}" rel="stylesheet" />
 <script type="text/javascript" src="../../static/custom/public/tablescroll.js" th:src="@{/custom/public/tablescroll.js(v=20261126)}"></script>
 <!-- custom angular script -->
-<script type="text/javascript" src="../../static/custom/public/stocklist.js" th:src="@{/custom/public/stocklist.js(v=20261126)}"></script>
+<script type="text/javascript" src="../../static/custom/public/stocklist.js" th:src="@{/custom/public/stocklist.js(v=20261209)}"></script>
 <div class="container body">
     <div class="main_container">
         <!-- sidebar menu -->
@@ -245,20 +245,20 @@
                                     <td align='right' ng-hide="flagValuations">{{stock.dailyDataS.peTtm}}</td>
                                     <td align='right' ng-hide="flagValuations">{{stock.dailyDataS.pbTtm}}</td>
                                     <td align='right' ng-hide="flagValuations">{{stock.dailyDataS.sales/stock.dailyDataS.marketCap | number:2}}</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1D, 3)">{{stock.stockPriceMovement.return1D | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1W, 6)">{{stock.stockPriceMovement.return1W | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2W, 8)">{{stock.stockPriceMovement.return2W | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1M, 10)">{{stock.stockPriceMovement.return1M | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2M, 15)">{{stock.stockPriceMovement.return2M | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return3M, 20)">{{stock.stockPriceMovement.return3M | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return6M, 30)">{{stock.stockPriceMovement.return6M | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return9M, 40)">{{stock.stockPriceMovement.return9M | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.returnYTD, 40)">{{stock.stockPriceMovement.returnYTD | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1Y, 50)">{{stock.stockPriceMovement.return1Y | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.up52wMin, 60)">{{stock.stockPriceMovement.up52wMin | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.down52wMax, 40)">{{stock.stockPriceMovement.down52wMax | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2Y, 30)">{{stock.stockPriceMovement.return2Y | number:1}}%</td>
-                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return3Y, 25)">{{stock.stockPriceMovement.return3Y | number:1}}%</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1D, 3)">{{retPct(stock.stockPriceMovement.return1D)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1W, 6)">{{retPct(stock.stockPriceMovement.return1W)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2W, 8)">{{retPct(stock.stockPriceMovement.return2W)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1M, 10)">{{retPct(stock.stockPriceMovement.return1M)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2M, 15)">{{retPct(stock.stockPriceMovement.return2M)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return3M, 20)">{{retPct(stock.stockPriceMovement.return3M)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return6M, 30)">{{retPct(stock.stockPriceMovement.return6M)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return9M, 40)">{{retPct(stock.stockPriceMovement.return9M)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.returnYTD, 40)">{{retPct(stock.stockPriceMovement.returnYTD)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return1Y, 50)">{{retPct(stock.stockPriceMovement.return1Y)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.up52wMin, 60)">{{retPct(stock.stockPriceMovement.up52wMin)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.down52wMax, 40)">{{retPct(stock.stockPriceMovement.down52wMax)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return2Y, 30)">{{retPct(stock.stockPriceMovement.return2Y)}}</td>
+                                    <td align='right' ng-hide="flagPricePerformance" ng-style="heat(stock.stockPriceMovement.return3Y, 25)">{{retPct(stock.stockPriceMovement.return3Y)}}</td>
                                     <!--<td ng-hide="flagPricePerformance">{{stock.stockPriceMovement.return5Y | number:2}}%</td>-->
                                     <!--<td ng-hide="flagPricePerformance">{{stock.stockPriceMovement.return10Y | number:2}}%</td>-->
                                     <!--<td ng-hide="flagPricePerformance">-</td>-->

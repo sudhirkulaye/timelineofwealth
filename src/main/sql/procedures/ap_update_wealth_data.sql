@@ -7,6 +7,7 @@ BEGIN
 
   SET SQL_SAFE_UPDATES          = 0;
   
+  SET @eod_step = 'ap_update_wealth_data';
   INSERT INTO log_table
   VALUES      (now(), 'ap_update_wealth_data: Begin');
   
@@ -258,7 +259,7 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_update_wealth_data: End');
   
-  commit;
+  -- COMMIT removed 20261209: ap_process_eod runs everything in one transaction and commits at the end
   
 END$$
 DELIMITER ;

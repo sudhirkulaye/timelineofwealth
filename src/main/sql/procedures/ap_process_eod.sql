@@ -1,9 +1,21 @@
 DROP PROCEDURE IF EXISTS ap_process_eod;
+DELIMITER $$
 CREATE PROCEDURE ap_process_eod()
 BEGIN
+  /*
+   20261209: the whole EOD runs as ONE transaction.
+   - Any MySQL error in any step rolls everything back, so the site keeps the previous EOD figures instead of
+     half-updated tables. The handler then writes 'ap_process_eod: FAILED in <last step started>: <error>' to
+     log_table and re-raises the error to the caller (run_eod_procs.py / admin page).
+   - A named lock stops a second EOD (other window / admin page) from running at the same time.
+   - The sub-procedures no longer COMMIT on their own; @eod_step holds the last step started.
+  */
 
     DECLARE var_finished INT DEFAULT 0;
     DECLARE var_result_date DATE;
+    DECLARE var_err_state CHAR(5) DEFAULT '';
+    DECLARE var_err_no INT DEFAULT 0;
+    DECLARE var_err_msg TEXT;
 
     DECLARE result_date_cursor CURSOR FOR
     SELECT distinct result_date
@@ -16,15 +28,41 @@ BEGIN
 	FOR NOT FOUND
 		SET var_finished = 1;
 
+	DECLARE EXIT HANDLER FOR SQLEXCEPTION
+	BEGIN
+		GET DIAGNOSTICS CONDITION 1
+			var_err_state = RETURNED_SQLSTATE, var_err_no = MYSQL_ERRNO, var_err_msg = MESSAGE_TEXT;
+		ROLLBACK;
+		SET var_err_msg = CONCAT('FAILED in ', IFNULL(@eod_step, '?'), ': ', var_err_no, ' ', IFNULL(var_err_msg, ''));
+		INSERT INTO log_table
+		VALUES      (now(), LEFT(CONCAT('ap_process_eod: ', var_err_msg), 200));
+		COMMIT;
+		DO RELEASE_LOCK('timelineofwealth_eod');
+		SET @eod_step = NULL;
+		SET var_err_msg = LEFT(CONCAT('EOD rolled back. ', var_err_msg), 128);
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = var_err_msg;
+	END;
+
 	SET SQL_SAFE_UPDATES          = 0;
+	SET @eod_step = 'ap_process_eod: start';
+
+	IF IFNULL(GET_LOCK('timelineofwealth_eod', 0), 0) <> 1 THEN
+		SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'EOD is already running in another session (window or admin page)';
+	END IF;
 
 	INSERT INTO log_table
 	VALUES      (now(), 'ap_process_eod: Begin');
+	COMMIT;
 
+	START TRANSACTION;
+
+	SET @eod_step = 'ap_update_wealth_data';
 	call ap_update_wealth_data();
 
+	SET @eod_step = 'ap_process_stat_calculation';
 	call ap_process_stat_calculation();
 
+	SET @eod_step = 'ap_process_eod: mutual_fund_universe and wealth_details names';
 	update mutual_fund_universe set fund_house =
 	case when scheme_name_full like 'Aditya Birla%' then 'Aditya Birla'
 	when scheme_name_full like 'Aditya Birla%' then 'Aditya Birla'
@@ -100,6 +138,7 @@ BEGIN
 	update wealth_details a, stock_universe b set a.short_name = b.short_name, a.subindustryid = b.subindustryid, a.asset_classid = b.asset_classid where a.ticker = b.ticker;
 	update sip a, mutual_fund_universe b set a.scheme_name = b.scheme_name_part where a.scheme_code = b.scheme_code;
 
+    SET @eod_step = 'ap_process_eod: stock_quarter result dates';
     -- update result_date as a next working dates
     OPEN result_date_cursor;
 	SET var_finished = 0;
@@ -119,10 +158,14 @@ BEGIN
 	END LOOP fetch_data;
     CLOSE result_date_cursor;
 
+    SET @eod_step = 'ap_process_benchmark_returns';
     call ap_process_benchmark_returns();
-
-    COMMIT;
 
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_eod: End');
-END
+
+  COMMIT;
+  DO RELEASE_LOCK('timelineofwealth_eod');
+  SET @eod_step = NULL;
+END$$
+DELIMITER ;
