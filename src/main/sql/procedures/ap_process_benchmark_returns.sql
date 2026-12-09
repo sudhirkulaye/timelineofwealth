@@ -1,4 +1,5 @@
 DROP PROCEDURE IF EXISTS ap_process_benchmark_returns;
+DELIMITER $$
 CREATE PROCEDURE ap_process_benchmark_returns( /*
     IN pi_memberid   INT,
     IN pi_portfolioid    INT*/
@@ -19,16 +20,16 @@ BEGIN
   SELECT benchmarkid, benchmark_name, date_last_returns_process, is_mutual_fund
   FROM  benchmark
   ORDER BY benchmarkid;
-
+   
   DECLARE CONTINUE HANDLER
   FOR NOT FOUND
     SET var_finished = 1;
 
   SET SQL_SAFE_UPDATES = 0;
-
+  
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_benchmark_returns: Begin');
-
+  
   SELECT date_today, YEAR(date_today), date_start_current_month, date_start_current_quarter, date_start_current_fin_year
   INTO   var_date_today, var_curr_year, var_date_start_current_month, var_date_start_current_quarter,
          var_date_start_current_fin_year
@@ -41,35 +42,35 @@ BEGIN
   SET var_date_3_yr_before = date_sub(var_date_today, INTERVAL 36 MONTH);
   SET var_date_5_yr_before = date_sub(var_date_today, INTERVAL 60 MONTH);
   SET var_date_10_yr_before = date_sub(var_date_today, INTERVAL 120 MONTH);
-
+  
   INSERT INTO benchmark_twrr_summary
     SELECT benchmarkid, var_date_today, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	FROM   benchmark b
     WHERE  benchmarkid NOT IN (SELECT benchmarkid FROM benchmark_twrr_summary);
-
+  
   OPEN benchmark_cursor;
 
   SET var_finished     = 0;
-
+  
  FETCH_DATA:
   LOOP
     FETCH benchmark_cursor INTO var_benchmarkid, var_benchmark_name, var_date_last_returns_process, var_is_mutual_fund;
-
+    
     IF var_finished = 1
     THEN
       LEAVE FETCH_DATA;
     END IF;
-
+    
     IF (var_is_mutual_fund = 'No') THEN
 		SELECT max(date) INTO var_max_upload_date
         FROM index_valuation
         WHERE ticker = var_benchmark_name;
-
+            
         IF(var_max_upload_date > var_date_last_returns_process) THEN
 			SET var_year = YEAR(var_date_last_returns_process);
             SET var_month = MONTH(var_date_last_returns_process);
 
-			SELECT count(1) INTO var_count
+			SELECT count(1) INTO var_count 
             FROM benchmark_twrr_monthly
             WHERE benchmarkid = var_benchmarkid
             AND year = var_year;
@@ -79,40 +80,40 @@ BEGIN
                 INTO var_date_last_returns_process
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name;
-
+                
                 SELECT value INTO var_value_last
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name
                 AND date = var_date_last_returns_process;
-
+                
                 SET var_year = YEAR(var_date_last_returns_process);
                 SET var_month = MONTH(var_date_last_returns_process);
-
+                
                 UPDATE benchmark SET date_last_returns_process = var_date_last_returns_process
                 WHERE benchmarkid = var_benchmarkid;
-
+                
                 DELETE FROM benchmark_twrr_monthly WHERE benchmarkid = var_benchmarkid;
                 INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             END IF;
-
+            
             IF (var_value_last = 0) THEN -- In normal case when to find last end of month date
                 SELECT count(1) INTO var_count
                 FROM index_valuation
                 WHERE ticker = var_benchmark_name
-                AND date = (SELECT MAX(date)
-                            FROM index_valuation
-                            WHERE ticker = var_benchmark_name
+                AND date = (SELECT MAX(date) 
+                            FROM index_valuation 
+                            WHERE ticker = var_benchmark_name 
                             AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
-
+            
                 IF (var_count != 0) THEN
 					SELECT value INTO var_value_last
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MAX(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MAX(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
@@ -120,45 +121,45 @@ BEGIN
 					SELECT value INTO var_value_last
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MIN(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MIN(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = MONTH(var_date_last_returns_process)
 								AND YEAR(date) = YEAR(var_date_last_returns_process)
 								AND date <= var_date_last_returns_process);
                 END IF;
-
+                
             END IF;
-
+            
 			WHILE (var_year <= YEAR(var_max_upload_date))
 			DO
 				IF (var_year <> YEAR(var_date_last_returns_process)) THEN
 					SET var_month = 1;
 				END IF;
-
-                SELECT count(1) INTO var_count
-                FROM benchmark_twrr_monthly
+                
+                SELECT count(1) INTO var_count 
+                FROM benchmark_twrr_monthly 
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 IF (var_count = 0) THEN
 					INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 END IF;
-
+                
                 WHILE var_month <= 12
                 DO
 					SELECT value INTO var_value
 					FROM index_valuation
 					WHERE ticker = var_benchmark_name
-					AND date = (SELECT MAX(date)
-								FROM index_valuation
-								WHERE ticker = var_benchmark_name
+					AND date = (SELECT MAX(date) 
+								FROM index_valuation 
+								WHERE ticker = var_benchmark_name 
 								AND MONTH(date) = var_month
 								AND YEAR(date) = var_year);
-
+                                
                     SET var_monthly_return = ROUND((var_value / var_value_last), 5) - 1;
                     SET var_value_last = var_value;
-
+                    
                     CASE
 						WHEN var_month = 1 THEN
 							UPDATE benchmark_twrr_monthly
@@ -284,7 +285,7 @@ BEGIN
                     SET var_monthly_return = 0.0000;
 					SET var_month = var_month + 1;
                 END WHILE;
-
+                
 				UPDATE benchmark_twrr_monthly
 				SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -299,16 +300,16 @@ BEGIN
 
 				UPDATE benchmark_twrr_monthly a
 				SET    a.returns_calendar_year = ((returns_mar_ending_quarter + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1;
-
-				SELECT count(1) INTO var_count
+                
+				SELECT count(1) INTO var_count 
                 FROM benchmark_twrr_monthly
                 WHERE benchmarkid = var_benchmarkid
                 AND year = (var_year - 1);
                 IF (var_count = 1) THEN
 					SET var_return_temp = 0.0000;
-                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
+                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1 
                     INTO var_return_temp
-                    FROM benchmark_twrr_monthly
+                    FROM benchmark_twrr_monthly 
                     WHERE benchmarkid = var_benchmarkid
                     AND year = (var_year - 1);
 					UPDATE benchmark_twrr_monthly
@@ -316,25 +317,26 @@ BEGIN
 					WHERE  benchmarkid = var_benchmarkid
                     AND year = var_year;
                 END IF;
+                
                 UPDATE benchmark_twrr_monthly
                 SET    returns_fin_year = ((returns_fin_year + 1)*(returns_mar_ending_quarter + 1)) - 1
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 SET var_year = var_year + 1;
-
+                
 			END WHILE;
         END IF;
 	ELSE -- Mutual Funds
 		SELECT max(date) INTO var_max_upload_date
         FROM mutual_fund_nav_history
         WHERE scheme_code = var_benchmarkid;
-
+            
         IF(var_max_upload_date > var_date_last_returns_process) THEN
 			SET var_year = YEAR(var_date_last_returns_process);
             SET var_month = MONTH(var_date_last_returns_process);
 
-			SELECT count(1) INTO var_count
+			SELECT count(1) INTO var_count 
             FROM benchmark_twrr_monthly
             WHERE benchmarkid = var_benchmarkid
             AND year = var_year;
@@ -344,40 +346,40 @@ BEGIN
                 INTO var_date_last_returns_process
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid;
-
+                
                 SELECT nav INTO var_value_last
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid
                 AND date = var_date_last_returns_process;
-
+                
                 SET var_year = YEAR(var_date_last_returns_process);
                 SET var_month = MONTH(var_date_last_returns_process);
-
+                
                 UPDATE benchmark SET date_last_returns_process = var_date_last_returns_process
                 WHERE benchmarkid = var_benchmarkid;
-
+                
                 DELETE FROM benchmark_twrr_monthly WHERE benchmarkid = var_benchmarkid;
                 INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             END IF;
-
+            
             IF (var_value_last = 0) THEN
                 SELECT count(1) INTO var_count
                 FROM mutual_fund_nav_history
                 WHERE scheme_code = var_benchmarkid
-                AND date = (SELECT MAX(date)
-                            FROM mutual_fund_nav_history
-                            WHERE scheme_code = var_benchmarkid
+                AND date = (SELECT MAX(date) 
+                            FROM mutual_fund_nav_history 
+                            WHERE scheme_code = var_benchmarkid 
                             AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
                             AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
-
+            
                 IF (var_count != 0) THEN
 					SELECT nav INTO var_value_last
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MAX(date)
-								FROM mutual_fund_nav_history
-								WHERE scheme_code = var_benchmarkid
+					AND date = (SELECT MAX(date) 
+								FROM mutual_fund_nav_history 
+								WHERE scheme_code = var_benchmarkid 
 								AND MONTH(date) = MONTH(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND YEAR(date) = YEAR(LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH))
 								AND date <= LAST_DAY(var_date_last_returns_process - INTERVAL 1 MONTH));
@@ -385,45 +387,45 @@ BEGIN
 					SELECT nav INTO var_value_last
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MIN(date)
-								FROM mutual_fund_nav_history
-								WHERE scheme_code = var_benchmarkid
+					AND date = (SELECT MIN(date) 
+								FROM mutual_fund_nav_history 
+								WHERE scheme_code = var_benchmarkid 
 								AND MONTH(date) = MONTH(var_date_last_returns_process)
 								AND YEAR(date) = YEAR(var_date_last_returns_process)
 								AND date <= var_date_last_returns_process);
                 END IF;
-
+                
             END IF;
-
+            
 			WHILE (var_year <= YEAR(var_max_upload_date))
 			DO
 				IF (var_year <> YEAR(var_date_last_returns_process)) THEN
 					SET var_month = 1;
 				END IF;
-
-                SELECT count(1) INTO var_count
-                FROM benchmark_twrr_monthly
+                
+                SELECT count(1) INTO var_count 
+                FROM benchmark_twrr_monthly 
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 IF (var_count = 0) THEN
 					INSERT INTO benchmark_twrr_monthly VALUES (var_benchmarkid, var_year, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 END IF;
-
+                
                 WHILE var_month <= 12
                 DO
 					SELECT nav INTO var_value
 					FROM mutual_fund_nav_history
 					WHERE scheme_code = var_benchmarkid
-					AND date = (SELECT MAX(date)
-								FROM mutual_fund_nav_history
+					AND date = (SELECT MAX(date) 
+								FROM mutual_fund_nav_history 
 								WHERE scheme_code = var_benchmarkid
 								AND MONTH(date) = var_month
 								AND YEAR(date) = var_year);
-
+                                
                     SET var_monthly_return = ROUND((var_value / var_value_last), 5) - 1;
                     SET var_value_last = var_value;
-
+                    
                     CASE
 						WHEN var_month = 1 THEN
 							UPDATE benchmark_twrr_monthly
@@ -549,7 +551,7 @@ BEGIN
                     SET var_monthly_return = 0.0000;
 					SET var_month = var_month + 1;
                 END WHILE;
-
+                
 				UPDATE benchmark_twrr_monthly
 				SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -564,16 +566,19 @@ BEGIN
 
 				UPDATE benchmark_twrr_monthly a
 				SET    a.returns_calendar_year = ((returns_mar_ending_quarter + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1;
-
-				SELECT count(1) INTO var_count
+                
+ --  INSERT INTO log_table
+ -- VALUES      (now(), concat('ap_process_benchmark_returns 2 MF: ', ' var_benchmarkid ', var_benchmarkid, ' var_year ', var_year));
+  
+				SELECT count(1) INTO var_count 
                 FROM benchmark_twrr_monthly
                 WHERE benchmarkid = var_benchmarkid
                 AND year = (var_year - 1);
                 IF (var_count = 1) THEN
 					SET var_return_temp = 0.0000;
-                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
+                    SELECT ((returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1 
                     INTO var_return_temp
-                    FROM benchmark_twrr_monthly
+                    FROM benchmark_twrr_monthly 
                     WHERE benchmarkid = var_benchmarkid
                     AND year = (var_year - 1);
 					UPDATE benchmark_twrr_monthly
@@ -585,9 +590,9 @@ BEGIN
                 SET    returns_fin_year = ((returns_fin_year + 1)*(returns_mar_ending_quarter + 1)) - 1
                 WHERE benchmarkid = var_benchmarkid
                 AND year = var_year;
-
+                
                 SET var_year = var_year + 1;
-
+                
 			END WHILE;
         END IF;
     END IF;
@@ -596,7 +601,7 @@ BEGIN
   END LOOP FETCH_DATA;
 
   CLOSE benchmark_cursor;
-
+  
   UPDATE benchmark_twrr_monthly
   SET    returns_mar_ending_quarter = ((returns_jan + 1) * (returns_feb + 1) * (returns_mar + 1)) - 1;
 
@@ -616,7 +621,7 @@ BEGIN
   SET    returns_twrr_ytd = b.returns_calendar_year
   WHERE  a.benchmarkid = b.benchmarkid
   AND b.year = var_curr_year;
-
+  
   -- new script
   CASE
     WHEN (MONTH(var_date_today) = 1) -- Jan month
@@ -657,7 +662,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_feb + 1)*(returns_mar + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -668,7 +673,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -688,7 +693,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_feb + 1)*(returns_mar + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 2) -- Feb month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -727,7 +732,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_mar + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -738,27 +743,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)*(returns_mar + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 3) -- Mar month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -791,7 +796,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -828,7 +833,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 4) -- Apr month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -867,7 +872,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_may + 1)*(returns_jun + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -878,7 +883,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -937,7 +942,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -968,7 +973,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)*(returns_jun + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 6) -- Jun month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1002,13 +1007,13 @@ BEGIN
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
 
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1019,17 +1024,17 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -1039,7 +1044,7 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 7) -- Jul month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1065,20 +1070,20 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 2);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
-      AND b.year = (var_curr_year - 3);
+      AND b.year = (var_curr_year - 3);      
 
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1089,27 +1094,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_aug + 1)*(returns_sep + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 8) -- Aug month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1148,7 +1153,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1159,27 +1164,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)*(returns_sep + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 9) -- Sep month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1197,7 +1202,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ytd + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 1);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_two_year = ((returns_twrr_two_year + 1)*(returns_dec_ending_quarter + 1)) - 1,
              returns_twrr_three_year = ((returns_twrr_three_year + 1)* (returns_calendar_year + 1)) - 1,
@@ -1218,7 +1223,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec_ending_quarter + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
@@ -1229,27 +1234,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec_ending_quarter + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 10) -- Oct month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1288,7 +1293,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_nov + 1)*(returns_dec + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1299,27 +1304,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_nov + 1)*(returns_dec + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 11) -- Nov month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1345,7 +1350,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)* (returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 2);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_dec + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
@@ -1358,7 +1363,7 @@ BEGIN
 			 returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 4);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_dec + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
@@ -1369,27 +1374,27 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_dec + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 10);
-
+      
     WHEN (MONTH(var_date_today) = 12) -- Dec month
     THEN
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1401,13 +1406,13 @@ BEGIN
       AND b.year = var_curr_year;
 
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
-      SET    returns_twrr_two_year = ((returns_twrr_ytd + 1)*(returns_twrr_one_year + 1)) - 1,
+      SET    returns_twrr_two_year = ((returns_twrr_ytd + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_three_year = ((returns_twrr_ytd + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_ytd + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_ten_year = ((returns_twrr_ytd + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 1);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_three_year = ((returns_twrr_three_year + 1)*(returns_calendar_year + 1)) - 1,
              returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1,
@@ -1420,7 +1425,7 @@ BEGIN
              returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 3);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_five_year = ((returns_twrr_five_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
@@ -1430,34 +1435,34 @@ BEGIN
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 5);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 6);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 7);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 8);
-
+      
       UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
       SET    returns_twrr_ten_year = ((returns_twrr_ten_year + 1)*(returns_calendar_year + 1)) - 1
       WHERE  a.benchmarkid = b.benchmarkid
       AND b.year = (var_curr_year - 9);
-
+      
   END CASE;
-
+  
   UPDATE benchmark_twrr_summary a SET returns_twrr_two_year = POWER((1 +  returns_twrr_two_year), 0.5) - 1 WHERE returns_twrr_two_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_three_year = POWER((1 +  returns_twrr_three_year), (1/3)) - 1 WHERE returns_twrr_three_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_five_year = POWER((1 +  returns_twrr_five_year), 0.2) - 1 WHERE returns_twrr_five_year <> 0;
   UPDATE benchmark_twrr_summary a SET returns_twrr_ten_year = POWER((1 +  returns_twrr_ten_year), 0.1) - 1 WHERE returns_twrr_ten_year <> 0;
-
+  
   IF (MONTH(var_date_today) > 3)
   THEN
     UPDATE benchmark_twrr_summary a, benchmark_twrr_monthly b
@@ -1478,10 +1483,11 @@ BEGIN
     SET    returns_twrr_since_fin_year = ((returns_twrr_since_fin_year + 1) * (returns_jun_ending_quarter + 1) * (returns_sep_ending_quarter + 1) * (returns_dec_ending_quarter + 1)) - 1
     WHERE  a.benchmarkid = b.benchmarkid AND b.year = (var_curr_year - 1);
   END IF;
-
+  
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_benchmark_returns: End');
 
   commit;
 
-END
+END$$
+DELIMITER ;

@@ -1,4 +1,5 @@
 DROP PROCEDURE IF EXISTS ap_process_sip_history;
+DELIMITER $$
 CREATE PROCEDURE ap_process_sip_history(IN in_memberid INT, IN in_sipid INT)
 BEGIN
 
@@ -58,7 +59,7 @@ BEGIN
             AND      b.sipid = in_sipid;
 
           -- INSERT record into wealth_details
-          INSERT INTO wealth_details VALUES (in_memberid, var_sip_start_date, var_scheme_code, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '1900-01-01', var_date_today, in_sipid);
+          INSERT INTO wealth_details VALUES (in_memberid, var_sip_start_date, var_scheme_code, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '1900-01-01', var_date_today, in_sipid, '');
 
 		  WHILE (var_next_process_date <= var_date_today AND var_next_process_date <= var_sip_end_date) DO
 			SELECT count(1) INTO var_count
@@ -141,4 +142,5 @@ BEGIN
   INSERT INTO log_table
   VALUES      (now(), 'ap_process_sip_history: End ');
 
-END
+END$$
+DELIMITER ;

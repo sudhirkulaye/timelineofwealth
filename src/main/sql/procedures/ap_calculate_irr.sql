@@ -1,6 +1,7 @@
 DROP PROCEDURE IF EXISTS ap_calculate_irr;
-CREATE PROCEDURE ap_calculate_irr(INOUT out_irr DECIMAL(20, 4),
-                                                   IN  in_memberid INT,
+DELIMITER $$
+CREATE PROCEDURE ap_calculate_irr(INOUT out_irr DECIMAL(20, 4), 
+                                                   IN  in_memberid INT, 
                                                    IN  in_portfolioid INT,
                                                    IN  in_min_date DATE)
 proc_label:
@@ -35,43 +36,35 @@ BEGIN
   SET i            = 0;
 
   SET LastRate     = Rate;
-
-  SELECT count(1)
+  
+  SELECT count(1) 
   INTO var_count
   FROM temp_irr_calculation
   WHERE  memberid = in_memberid
   AND portfolioid = in_portfolioid;
-
+  
   IF var_count = 2 THEN
-      SELECT cashflow
+      SELECT cashflow 
       INTO var_min_date_value
       FROM temp_irr_calculation
       WHERE  memberid = in_memberid
       AND portfolioid = in_portfolioid
       AND date = in_min_date;
-
+      
       SELECT cashflow, date
       INTO var_today_value, var_date
       FROM temp_irr_calculation
       WHERE  memberid = in_memberid
       AND portfolioid = in_portfolioid
       AND date != in_min_date;
-
+      
       SET var_absolute_return = abs(var_today_value/var_min_date_value);
-      SET var_holding_period = ROUND((DATEDIFF(var_date, in_min_date) / 365.25), 2);
-      /*
-      if (in_memberid = 1014) THEN
-        insert into log_table  VALUES (now(), concat(' var_absolute_return',var_absolute_return));
-        insert into log_table  VALUES (now(), concat(' 1/holding period ',1/var_holding_period));
-        insert into log_table  VALUES (now(), concat(' rate ',round((var_absolute_return-1/var_holding_period),2)));
-      END if;
-      */
-      SET Rate = round(((var_absolute_return-1)/var_holding_period),2);
-
+      SET var_holding_period = ROUND((DATEDIFF(var_date, in_min_date) / 365.25), 4);
+      SET Rate = round(((var_absolute_return-1)/var_holding_period),4);
+      
       SET LastRate     = Rate;
-
       SET out_irr      = 1 + LastRate;
-
+      
       leave proc_label;
   END IF;
 
@@ -115,4 +108,5 @@ BEGIN
   END WHILE;
 
   SET out_irr      = 1 + lastrate;
-END
+END$$
+DELIMITER ;
