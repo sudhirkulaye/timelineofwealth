@@ -1,5 +1,5 @@
 -- All stored procedures of timelineofwealth, generated from the files in this folder (one file per procedure).
--- Run the whole file in MySQL Workbench, or: python ../patches/20261209_eod_fixes/apply_sql.py all_procedures.sql
+-- Run the whole file in MySQL Workbench to install or refresh every procedure.
 -- Check the database against the files: python check_procs_in_sync.py
 
 DROP PROCEDURE IF EXISTS ap_calculate_irr;
