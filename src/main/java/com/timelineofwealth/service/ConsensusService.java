@@ -746,12 +746,11 @@ public class ConsensusService {
         return out;
     }
 
-    /** {dates, series:{FocusFive:[], NIFTY:[], ...} (unit values on common dates, last 3 years), returns:[{name, 1D, 1W, ...}]} */
+    /** {dates, series:{FocusFive:[], NIFTY:[], ...} (unit values on common dates, since inception), returns:[{name, 1D, 1W, ...}]} */
     private Map<String, Object> performance(TreeMap<LocalDate, Double> nav) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (nav.isEmpty()) return out;
         LocalDate end = nav.lastKey();
-        LocalDate from = end.minusYears(3);
         Map<String, TreeMap<LocalDate, Double>> all = new LinkedHashMap<>();
         all.put("Focus Five", nav);
         for (String ix : INDICES) all.put(ix, indexSeries(ix, nav.firstKey()));
@@ -759,7 +758,7 @@ public class ConsensusService {
         List<String> dates = new ArrayList<>();
         Map<String, List<Double>> series = new LinkedHashMap<>();
         for (String k : all.keySet()) series.put(k, new ArrayList<>());
-        for (Map.Entry<LocalDate, Double> e : nav.tailMap(from, true).entrySet()) {
+        for (Map.Entry<LocalDate, Double> e : nav.entrySet()) {
             dates.add(e.getKey().toString());
             for (Map.Entry<String, TreeMap<LocalDate, Double>> s : all.entrySet()) {
                 Map.Entry<LocalDate, Double> v = s.getValue().floorEntry(e.getKey());
@@ -769,7 +768,7 @@ public class ConsensusService {
         out.put("dates", dates);
         out.put("series", series);
 
-        String[] windows = {"1D", "1W", "1M", "3M", "6M", "YTD", "1Y", "3Y", "Inception"};
+        String[] windows = {"1D", "1W", "1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "Inception"};
         List<Map<String, Object>> table = new ArrayList<>();
         for (Map.Entry<String, TreeMap<LocalDate, Double>> s : all.entrySet()) {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -796,6 +795,7 @@ public class ConsensusService {
             case "YTD": start = LocalDate.of(end.getYear() - 1, 12, 31); break;
             case "1Y": start = end.minusYears(1); break;
             case "3Y": start = end.minusYears(3); break;
+            case "5Y": start = end.minusYears(5); break;
             default: start = inception;
         }
         Map.Entry<LocalDate, Double> b = s.floorEntry(start);
@@ -803,7 +803,7 @@ public class ConsensusService {
         if (b == null || b.getValue() == null || b.getValue() == 0) return null;
         double r = e.getValue() / b.getValue() - 1;
         long days = java.time.temporal.ChronoUnit.DAYS.between(b.getKey(), e.getKey());
-        if (("3Y".equals(w) || "Inception".equals(w)) && days > 366) r = Math.pow(1 + r, 365.25 / days) - 1;   // annualised
+        if (("3Y".equals(w) || "5Y".equals(w) || "Inception".equals(w)) && days > 366) r = Math.pow(1 + r, 365.25 / days) - 1;   // annualised
         return r;
     }
 
