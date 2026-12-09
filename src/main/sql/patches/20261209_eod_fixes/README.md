@@ -22,7 +22,8 @@ laptop). Takes a minute. Do not run it while an EOD is running.
 2. Double-click `apply_patch.bat` in this folder and answer `y`. It runs `01_all_procedures.sql` (drops and
    re-creates all 16 procedures), then `check_procs_in_sync.py`, which must end with
    `All procedures match the files.`
-   (Or open `01_all_procedures.sql` in MySQL Workbench and run it, then `python ..\..\procedures\check_procs_in_sync.py`.)
+   Or, in MySQL Workbench: open `REDMI_run_in_workbench.sql`, run it all (lightning icon, nothing selected) and
+   check the last result grid: 16 rows, all `OK`. It is the same procedures plus that check.
 3. Site: stop the site, copy the new `wealthmanagement-0.0.1-SNAPSHOT.jar` (built from this branch:
    `mvnw package -DskipTests`, file in `target\`) to `C:\MyDocuments\03Business\ShareFolder\`, start the site.
    The EOD procedures work with the old jar too; the jar only adds the admin-page message, REIT/InvIT upload and "-".
