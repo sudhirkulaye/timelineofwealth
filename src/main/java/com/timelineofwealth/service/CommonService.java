@@ -616,6 +616,12 @@ public class CommonService {
         nseBse500.setOtherIncGrowthAssumptions(otherIncGrowthAssumptions);
     }
 
+    /** Forget the stock list kept for getStockDetails, so the next call rebuilds it (after an EOD run). */
+    public void resetStockList() {
+        nseBse500List = null;
+        nseBse500BasicList = null;
+    }
+
     /**
      * Get Stock Details
      * @param ticker

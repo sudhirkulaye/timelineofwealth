@@ -501,6 +501,12 @@ public class MarketHomeService {
      * NIFTY 50 and how the P/E compares with its history since {@link #PE_FROM} (median, range, share of days with a
      * lower P/E). Empty when the table has no data.
      */
+    /** Re-read the database-backed home blocks (NIFTY valuation, long-term index returns) on the next request. */
+    public void expireDatabaseBlocks() {
+        valuationAt = 0;
+        longTermAt = 0;
+    }
+
     public Map<String, Object> valuation() {
         synchronized (valuationLock) {
             long now = System.currentTimeMillis();
