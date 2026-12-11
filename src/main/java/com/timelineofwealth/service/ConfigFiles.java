@@ -14,6 +14,7 @@ import java.io.File;
  *     reportpdfs\     daily_report_splitter.properties (AMBIT / Kotak daily PDF split), mosl_morning_india.properties,
  *                     reportconfig.properties and ReportDataExtractConfig2.0.xlsx (AnalystRecoExtractor)
  *     dailydata\      downloadconfig.property (daily EOD downloads)
+ *     filecopier\     laptops.properties, folders.properties (FileCopier sync menu)
  *
  * The old locations (QuarterResultsScreenerExcels, CompanyResearchReports, 03DailyData) are no longer used: a file
  * missing from this folder is logged as an error and the program fails on the path shown here.
@@ -48,6 +49,10 @@ public final class ConfigFiles {
 
     // ---------------- daily data
     public static String downloadConfig()        { return file("dailydata", "downloadconfig.property"); }
+
+    // ---------------- FileCopier (folder sync between the laptops)
+    public static String fileCopierLaptops()     { return file("filecopier", "laptops.properties"); }
+    public static String fileCopierFolders()     { return file("filecopier", "folders.properties"); }
 
     // ---------------- data folders / workbooks read by Admin > Process Yahoo Consensus (not setup files)
     private static final String STOCK_DIR = "C:\\MyDocuments\\03Business\\05ResearchAndAnalysis\\StockInvestments\\";
