@@ -6,6 +6,7 @@ import com.timelineofwealth.repositories.YahooConsensusRepository;
 import com.timelineofwealth.service.AnalystViewService;
 import com.timelineofwealth.service.LiveQuoteService;
 import com.timelineofwealth.service.StockFinancialsService;
+import com.timelineofwealth.service.consensus.BrokerEstimatesService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -26,11 +27,13 @@ public class StockChartApi {
     private final StockFinancialsService stockFinancialsService;
     private final AnalystViewService analystViewService;
     private final LiveQuoteService liveQuoteService;
+    private final BrokerEstimatesService brokerEstimatesService;
 
     public StockChartApi(StockUniverseRepository stockUniverseRepository,
                          YahooConsensusRepository yahooConsensusRepository, JdbcTemplate jdbcTemplate,
                          StockFinancialsService stockFinancialsService, AnalystViewService analystViewService,
-                         LiveQuoteService liveQuoteService) {
+                         LiveQuoteService liveQuoteService, BrokerEstimatesService brokerEstimatesService) {
+        this.brokerEstimatesService = brokerEstimatesService;
         this.liveQuoteService = liveQuoteService;
         this.analystViewService = analystViewService;
         this.stockUniverseRepository = stockUniverseRepository;
@@ -43,6 +46,24 @@ public class StockChartApi {
     @RequestMapping(value = "/getanalystviews/{ticker}", method = RequestMethod.GET)
     public Map<String, Object> getAnalystViews(@PathVariable String ticker) {
         return analystViewService.getViews(ticker);
+    }
+
+    /** Every verified broker report on the stock (target, revenue and EPS by fiscal year), per broker label 1..4. */
+    @RequestMapping(value = "/getbrokerestimates/{ticker}", method = RequestMethod.GET)
+    public Map<String, Object> getBrokerEstimates(@PathVariable String ticker) {
+        return brokerEstimatesService.history(ticker);
+    }
+
+    /** Peers from the stock's sector group(s) in watchlists.properties with each broker's latest target and estimates. */
+    @RequestMapping(value = "/getbrokerpeers/{ticker}", method = RequestMethod.GET)
+    public Map<String, Object> getBrokerPeers(@PathVariable String ticker) {
+        return brokerEstimatesService.peers(ticker);
+    }
+
+    /** Stock list: ticker -> brokers' average revenue and EPS growth per forward fiscal year. */
+    @RequestMapping(value = "/getbrokergrowth", method = RequestMethod.GET)
+    public Map<String, Map<String, Object>> getBrokerGrowth() {
+        return brokerEstimatesService.growthByTicker();
     }
 
     /**

@@ -2,7 +2,7 @@
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:include="fragments/header :: common-header" />
 <body class="nav-md">
-<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261129)}" rel="stylesheet" />
+<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261218b)}" rel="stylesheet" />
 <div class="container body">
     <div class="main_container">
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
@@ -10,6 +10,15 @@
 
         <div class="right_col" role="main">
             <div class="tw-page sa" id="sa" th:attr="data-ticker=${ticker}" data-ticker="TCS">
+
+                <!-- compact company bar: pinned under the top bar once the header has scrolled away -->
+                <div class="sa-sticky" aria-hidden="true">
+                    <div class="sa-sticky-in" id="sa-sticky">
+                        <span class="sa-st-name" id="sa-st-name"></span><span class="tw-chip" id="sa-st-t" th:text="${ticker}">TCS</span>
+                        <span class="sa-st-p" id="sa-st-p"></span><span class="sa-st-c" id="sa-st-c"></span>
+                        <span class="sa-st-mkt" id="sa-st-mkt"></span>
+                    </div>
+                </div>
 
                 <!-- ===== header ===== -->
                 <header class="sa-head">
@@ -24,6 +33,8 @@
                         <div class="tw-muted tw-small" id="sa-asof">&#160;</div>
                     </div>
                 </header>
+
+                <div class="sa-mkt" id="sa-mkt" hidden="hidden" aria-label="Market indices"></div>
 
                 <div class="tw-tiles sa-tiles" id="sa-tiles"></div>
 
@@ -75,17 +86,57 @@
                     </div>
                 </section>
 
+
+                <!-- ===== broker estimates: target, revenue and EPS per report (AnalystViewTracker.xlsx, verified rows; brokers as labels) ===== -->
+                <section class="tw-card" id="sa-be-card" hidden="hidden">
+                    <div class="sa-bar">
+                        <div>
+                            <h2>Broker targets and estimates</h2>
+                            <p class="tw-sub" style="margin:0">How each broker's target price, revenue and EPS estimates have moved, report by report.</p>
+                        </div>
+                        <div class="sa-controls">
+                            <span class="tw-chip" id="sa-be-asof"></span>
+                            <div class="tw-seg sa-be-pick" id="sa-be-pick" role="group" aria-label="Brokers shown" title="Click to show or hide a broker; double-click to show only that broker"></div>
+                            <div class="tw-seg" id="sa-be-fy" role="group" aria-label="Fiscal year"></div>
+                        </div>
+                    </div>
+                    <div class="sa-be-grid">
+                        <div>
+                            <h3 class="sa-mini">Target price <span class="tw-muted">&#8377;</span></h3>
+                            <div class="sa-chart sa-chart-be" id="sa-be-tp"></div>
+                        </div>
+                        <div>
+                            <h3 class="sa-mini" id="sa-be-rev-t">Revenue estimate <span class="tw-muted">&#8377; Cr</span></h3>
+                            <div class="sa-chart sa-chart-be" id="sa-be-rev"></div>
+                        </div>
+                        <div>
+                            <h3 class="sa-mini" id="sa-be-eps-t">EPS estimate <span class="tw-muted">&#8377;</span></h3>
+                            <div class="sa-chart sa-chart-be" id="sa-be-eps"></div>
+                        </div>
+                    </div>
+                    <div class="sa-be-tables" id="sa-be-tables"></div>
+                </section>
+
                 <!-- ===== broker views / critical factors (AnalystVeiwInsight.xlsx; broker names anonymised server-side) ===== -->
                 <section class="tw-card" id="sa-views-card" hidden="hidden">
                     <div class="sa-bar">
                         <div>
                             <h2>Critical factors</h2>
-                            <p class="tw-sub" style="margin:0">What the brokers covering the stock are watching: consolidated view and the latest notes.</p>
+                            <p class="tw-sub" style="margin:0">What the brokers covering the stock are watching: each broker's consolidated view.</p>
                         </div>
-                        <span class="tw-chip" id="sa-views-asof"></span>
                     </div>
                     <div class="sa-views-cons" id="sa-views-cons"></div>
-                    <div class="sa-views-notes" id="sa-views-notes"></div>
+                </section>
+
+                <!-- ===== peers from the same watchlist group, through the brokers' eyes ===== -->
+                <section class="tw-card" id="sa-peer-card" hidden="hidden">
+                    <div class="sa-bar">
+                        <div>
+                            <h2>Peers: broker view</h2>
+                            <p class="tw-sub" style="margin:0" id="sa-peer-sub">Stocks in the same group, largest first, with each broker's latest report: date, rating, target, valuation basis and expected growth.</p>
+                        </div>
+                    </div>
+                    <div id="sa-peer-body"></div>
                 </section>
 
                 <!-- ===== fundamentals ===== -->
@@ -128,6 +179,7 @@
                 </section>
 
                 <p class="tw-muted tw-small">Values in &#8377; crore unless stated. Consolidated figures preferred. Prices: NSE; current price (CMP) from Yahoo Finance, delayed. Consensus: Yahoo Finance.
+                    Broker targets and estimates: the latest verified report of each broker (B1 to B4; the same broker always has the same number); growth is year on year, matched by fiscal year (a FYxxQ4 report's Y1 is FYxx+1, a Q1-Q3 report's Y1 is FYxx).
                     Sources also include BSE India, Screener.in and broker research. For information only; not investment advice.</p>
             </div>
         </div>
@@ -139,6 +191,6 @@
 <script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261129)}"></script>
+<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261218b)}"></script>
 </body>
 </html>

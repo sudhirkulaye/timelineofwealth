@@ -5,6 +5,8 @@
  *   Details:      /public/api/getstockdetails/{t}  (sector, market cap, ratios)
  *   Fundamentals: /public/api/getstockpnl/{t}, /public/api/getstockquarter/{t}
  *   Consensus:    /public/api/getconsensus/{t}     (yahoo_consensus)
+ *   Brokers:      /public/api/getbrokerestimates/{t}, /public/api/getbrokerpeers/{t}  (AnalystViewTracker.xlsx)
+ *   Indices:      /public/api/home/markets          (Yahoo, delayed)
  */
 (function () {
     'use strict';
@@ -130,6 +132,7 @@
         });
         return Object.keys(by).sort().map(function (k) { return by[k]; });
     }
+    var RES_COLOR = '#8e5bf0';   // result-day markers (also .sa-res-ico in stockanalysis.css)
     function resultText(e) { return e.q ? e.q + ' result' + (e.a ? ' (' + e.a + ' annual)' : '') : e.a + ' annual result'; }
     function lowerBound(a, x) {   // first index with a[i] >= x (ISO dates sort as text)
         var lo = 0, hi = a.length;
@@ -241,8 +244,9 @@
         });
         if (mI.length) markSeries.push({
             name: 'Results', type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, silent: true, z: 6, symbol: 'triangle',
-            itemStyle: { color: P.accent, borderColor: P.surface, borderWidth: 1 },
-            data: mI.map(function (i) { return { value: [V.d[i], yv(i)], symbolSize: M[i].a ? 14 : 11 }; })
+            // violet: stands apart from both the green and the red price line, in light and dark themes
+            itemStyle: { color: RES_COLOR, borderColor: P.surface, borderWidth: 1.5, shadowBlur: 4, shadowColor: 'rgba(0,0,0,.35)' },
+            data: mI.map(function (i) { return { value: [V.d[i], yv(i)], symbolSize: M[i].a ? 18 : 14 }; })
         });
 
         var c = chart('sa-price-chart');
@@ -437,8 +441,29 @@
             }
             $('sa-asof').textContent = 'NSE close · ' + fmtD(O.d[n - 1]);
         }
+        syncSticky();
         renderTiles();
     }
+
+    // ---------- pinned company bar: copies the header's name and price; shown once the header scrolls away ----------
+    function syncSticky() {
+        $('sa-st-name').textContent = $('sa-name').textContent;
+        $('sa-st-p').textContent = $('sa-price').textContent;
+        var c = $('sa-chg'), up = c.classList.contains('up') || c.classList.contains('tw-pos'),
+            down = c.classList.contains('down') || c.classList.contains('tw-neg');
+        $('sa-st-c').textContent = c.textContent.replace(/\s+1D$/, '');
+        $('sa-st-c').className = 'sa-st-c ' + (up ? 'tw-pos' : (down ? 'tw-neg' : ''));
+    }
+    var stickyHead = document.querySelector('.sa-head'), stickyQueued = false;
+    function placeSticky() {
+        stickyQueued = false;
+        $('sa-sticky').classList.toggle('sa-on', stickyHead.getBoundingClientRect().bottom < 64);
+    }
+    window.addEventListener('scroll', function () {   // capture: also catches a scrolling container
+        if (!stickyQueued) { stickyQueued = true; setTimeout(placeSticky, 30); }
+    }, true);
+    window.addEventListener('resize', placeSticky);
+    placeSticky();
 
     // ---------- current market price (delayed, display only): /public/api/getlivequotes ----------
     function renderLive() {
@@ -454,6 +479,7 @@
         }
         $('sa-asof').innerHTML = '<span class="sa-live-dot"></span>CMP (delayed)' + (when ? ' · ' + esc(when) : '') +
             ' · prev close ' + esc(px(q.pc));
+        syncSticky();
     }
     function loadLive() {
         if (document.hidden) return;
@@ -841,48 +867,199 @@
     }
 
     // =====================================================================
-    // Critical factors (broker names are replaced with "Broker 1/2" on the server)
+    // Critical factors: consolidated view per broker (names replaced with "Broker 1/2" on the server)
     // =====================================================================
-    function ratingOf(theme) {
-        var m = /^\s*(strong buy|buy|add|accumulate|outperform|hold|neutral|reduce|underperform|sell)\b/i.exec(theme || '');
-        if (!m) return null;
-        var r = m[1].toLowerCase();
-        return { text: m[1].replace(/\b\w/g, function (c) { return c.toUpperCase(); }),
-                 cls: /buy|add|accum|outperform/.test(r) ? 'buy' : (/sell|reduce|underperform/.test(r) ? 'sell' : 'hold') };
-    }
-    function factorList(text) {
-        if (!text) return '';
-        var parts = String(text).split(/\s*(?:^|;\s*|\s)(?=\d{1,2}\)\s)/).map(function (p) { return p.replace(/^\d{1,2}\)\s*/, '').trim(); })
-            .filter(Boolean);
-        if (parts.length <= 1) parts = String(text).split(/;\s+/).filter(Boolean);
-        return '<ol>' + parts.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>';
-    }
-    function noteHtml(n, open) {
-        var r = ratingOf(n.theme);
-        return '<div class="sa-note ' + (r ? r.cls : '') + '"><h4>' + esc(n.broker) + (r ? ' <span class="sa-rating ' + r.cls + '">' + esc(r.text) + '</span>' : '') +
-            ' <span class="tw-muted" style="font-weight:400">' + (n.date ? fmtD(n.date) : '') + '</span></h4>' +
-            (n.theme ? '<p class="theme">' + esc(n.theme) + '</p>' : '') +
-            (n.factors ? (open ? factorList(n.factors) : '<details><summary>Critical factors</summary>' + factorList(n.factors) + '</details>') : '') + '</div>';
-    }
     function renderViews() {
         var A = S.views, card = $('sa-views-card');
-        if (!A || (!A.consolidated.length && !A.notes.length)) { card.hidden = true; return; }
+        if (!A || !A.consolidated || !A.consolidated.length) { card.hidden = true; return; }
         card.hidden = false;
         $('sa-views-cons').innerHTML = A.consolidated.map(function (c) {
             return '<div class="sa-view"><h4>' + esc(c.broker) + ' · consolidated view</h4><p>' + esc(c.view) + '</p></div>';
         }).join('');
-        // newest note per broker in full, the rest under "Earlier notes"
-        var seen = {}, latest = [], earlier = [];
-        A.notes.forEach(function (n) { if (!seen[n.broker]) { seen[n.broker] = 1; latest.push(n); } else earlier.push(n); });
-        $('sa-views-notes').innerHTML = latest.map(function (n) { return noteHtml(n, true); }).join('');
-        if (earlier.length) {
-            var host = $('sa-views-earlier');
-            if (!host) { host = document.createElement('details'); host.id = 'sa-views-earlier'; host.className = 'sa-earlier'; $('sa-views-notes').after(host); }
-            host.innerHTML = '<summary>Earlier notes (' + earlier.length + ')</summary><div class="sa-views-notes">' +
-                earlier.map(function (n) { return noteHtml(n, false); }).join('') + '</div>';
+    }
+
+    // =====================================================================
+    // Market indices strip: /public/api/home/markets (Yahoo, delayed; the home page's cached feed)
+    // =====================================================================
+    var MKT = { '^NSEI': 'NIFTY 50', '^BSESN': 'SENSEX', '^NSEBANK': 'BANK NIFTY', 'NIFTYMIDCAP150.NS': 'NIFTY Midcap 150', 'NIFTYSMLCAP250.NS': 'NIFTY Smallcap 250' };
+    (function () {   // a slot for the index chips in the fixed top bar, between the search box and the buttons
+        var sp = document.querySelector('.nav_menu nav .tw-topnav-spacer');
+        if (!sp) return;
+        var d = document.createElement('div');
+        d.id = 'sa-mkt-nav';
+        d.className = 'sa-mkt-nav';
+        sp.parentNode.insertBefore(d, sp);
+    })();
+    function loadMarkets() {
+        if (document.hidden) return;
+        getJSON('/public/api/home/markets').then(function (r) {
+            var items = ((r && r.india) || []).filter(function (m) { return MKT[m.s] && m.p > 0; });
+            var el = $('sa-mkt');
+            if (!items.length) { el.hidden = true; return; }
+            var chips = items.map(function (m) {
+                var ch = m.pc > 0 ? m.p / m.pc - 1 : m.r;
+                return '<span class="sa-mi" title="' + esc(m.n) + (m.pc ? ' · prev close ' + num(m.pc, 2) : '') + ' · delayed"><span class="n">' + esc(MKT[m.s]) +
+                    '</span><span class="v">' + num(m.p, 0) + '<b class="' + cls(ch) + '">' + (ch != null ? pct(ch, 2) : '') + '</b></span></span>';
+            }).join('');
+            if ($('sa-mkt-nav')) $('sa-mkt-nav').innerHTML = chips;
+            $('sa-st-mkt').innerHTML = chips;
+            var last = 0;
+            el.innerHTML = items.map(function (m) {
+                if (m.t > last) last = m.t;
+                var ch = m.pc > 0 ? m.p / m.pc - 1 : m.r;
+                return '<div class="sa-mkt-i" title="' + esc(m.n) + (m.pc ? ' · prev close ' + num(m.pc, 2) : '') + '"><span class="n">' + esc(MKT[m.s]) +
+                    '</span><span class="v">' + num(m.p, 2) + '</span><span class="c ' + cls(ch) + '">' + (ch != null ? pct(ch, 2) : '') + '</span></div>';
+            }).join('') + (last ? '<span class="sa-mkt-t">' + esc(new Date(last * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })) + ' · delayed</span>' : '');
+            el.hidden = false;
+        }).catch(function () {});
+    }
+
+    // =====================================================================
+    // Broker targets and estimates: /public/api/getbrokerestimates/{t} (AnalystViewTracker.xlsx; brokers as B1..B4)
+    // =====================================================================
+    function bColor(P, label) { return [P.s1, P.s2, P.s3, P.s4][(+label - 1) % 4] || P.ink2; }
+    function bChip(P, label) { return '<span class="sa-bchip" style="background:' + bColor(P, label) + '">B' + esc(label) + '</span>'; }
+    function nowFy() { var d = new Date(); return 'FY' + String(d.getMonth() >= 3 ? d.getFullYear() + 1 : d.getFullYear()).slice(2); }
+    function recoCls(r) { r = String(r || '').toLowerCase(); return /buy|add|accum|outperform/.test(r) ? 'tw-pos' : (/sell|reduce|underperform/.test(r) ? 'tw-neg' : ''); }
+    function chgSmall(now, prev) {
+        if (now == null || prev == null || !prev) return '';
+        var r = now / prev - 1;
+        if (Math.abs(r) < 0.0005) return '<small class="tw-muted">0%</small>';
+        return '<small class="' + cls(r) + '">' + pct(r, 1) + '</small>';
+    }
+    function beFys() {
+        var B = S.be, set = {}, floor = nowFy();
+        B.brokers.forEach(function (b) {
+            var r = b.reports[b.reports.length - 1];
+            Object.keys(r.fy).forEach(function (fy) { if (!r.fy[fy].actual && fy >= floor) set[fy] = 1; });
+        });
+        return Object.keys(set).sort().slice(0, 3);
+    }
+    function renderBroker() {
+        var B = S.be, card = $('sa-be-card');
+        if (!B || !B.brokers || !B.brokers.length) { card.hidden = true; return; }
+        card.hidden = false;
+        var P = pal(), fys = beFys();
+        if (!S.beFy || fys.indexOf(S.beFy) < 0) S.beFy = fys[0];
+        $('sa-be-fy').innerHTML = fys.map(function (fy) { return '<button data-f="' + fy + '"' + (fy === S.beFy ? ' class="on"' : '') + '>' + fy + 'E</button>'; }).join('');
+        $('sa-be-fy').hidden = fys.length < 2;
+        var lastDate = '';
+        B.brokers.forEach(function (b) { var d = b.reports[b.reports.length - 1].date; if (d > lastDate) lastDate = d; });
+        $('sa-be-asof').textContent = lastDate ? 'Latest report ' + fmtD(lastDate) : '';
+        S.beOff = S.beOff || {};
+        $('sa-be-pick').innerHTML = B.brokers.map(function (b) {
+            return '<button type="button" data-b="' + esc(b.label) + '" class="' + (S.beOff[b.label] ? '' : 'on') + '" style="--c:' + bColor(P, b.label) + '"><i></i>B' + esc(b.label) + '</button>';
+        }).join('') + '<button type="button" data-b="P" class="' + (S.beOff.P ? '' : 'on') + '" style="--c:' + P.muted + '" title="Share price on the target chart"><i></i>Price</button>';
+        var shown = B.brokers.filter(function (b) { return !S.beOff[b.label]; });
+        var today = new Date(), todayS = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        var first = (shown.length ? shown : B.brokers).reduce(function (m, b) { return b.reports[0].date < m ? b.reports[0].date : m; }, todayS);
+
+        function stepSeries(pick, fmt) {
+            return shown.map(function (b) {
+                var pts = [];
+                b.reports.forEach(function (r) { var v = pick(r); if (v != null) pts.push([r.date, v, r]); });
+                if (pts.length) pts.push([todayS, pts[pts.length - 1][1], null]);
+                var c = bColor(P, b.label);
+                return { name: 'B' + b.label, type: 'line', step: 'end', data: pts.map(function (p) { return { value: [p[0], p[1]], r: p[2], symbol: p[2] ? 'circle' : 'none' }; }),
+                         symbolSize: 6, lineStyle: { width: 2, color: c }, itemStyle: { color: c }, connectNulls: true, labelLayout: { moveOverlap: 'shiftY' },
+                         endLabel: { show: pts.length > 0, formatter: function () { return fmt(pts[pts.length - 1][1]); }, color: c, fontSize: 11, fontWeight: 600 } };
+            });
         }
-        var d = A.notes.length ? A.notes[0].date : null;
-        $('sa-views-asof').textContent = d ? 'Latest note ' + fmtD(d) : '';
+        function beChart(id, series, fmt, extra) {
+            chart(id).setOption({
+                animationDuration: 300, textStyle: { fontFamily: P.font },
+                grid: { left: 4, right: 58, top: 12, bottom: 4, containLabel: true },
+                tooltip: Object.assign(tooltipBase(P), {
+                    trigger: 'item',
+                    formatter: function (p) {
+                        var r = p.data && p.data.r;
+                        if (!r) return p.seriesName === 'Price' ? '<b>' + fmtD(p.value[0]) + '</b><br/>Price ' + px(p.value[1]) : '';
+                        return '<b>' + esc(p.seriesName) + ' · ' + fmtD(r.date) + '</b> <span style="color:' + P.muted + '">' + esc(r.quarter) + '</span><br/>' +
+                            (r.reco ? esc(r.reco) + ' · ' : '') + 'value <b>' + fmt(p.value[1]) + '</b>' + (r.fwd ? '<br/><span style="color:' + P.muted + '">' + esc(r.fwd) + '</span>' : '');
+                    }
+                }),
+                xAxis: { type: 'time', min: first, max: todayS, axisTick: { show: false }, axisLine: { lineStyle: { color: P.axis } },
+                         axisLabel: Object.assign(baseText(P), { hideOverlap: true, formatter: function (v) { var d = new Date(v); return MON[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2); } }),
+                         splitLine: { show: false } },
+                yAxis: { type: 'value', scale: true, splitNumber: 4, axisLabel: Object.assign(baseText(P), { formatter: axisNum }), splitLine: { lineStyle: { color: P.grid } } },
+                series: (extra || []).concat(series)
+            }, true);
+        }
+        var priceLine = [];
+        if (S.ohlc && S.ohlc.d.length && !S.beOff.P) {
+            for (var i = lowerBound(S.ohlc.d, first); i < S.ohlc.d.length; i++) priceLine.push([S.ohlc.d[i], S.ohlc.c[i]]);
+        }
+        beChart('sa-be-tp', stepSeries(function (r) { return r.tp; }, px), px,
+            [{ name: 'Price', type: 'line', data: priceLine, symbol: 'none', lineStyle: { width: 1.2, color: P.muted, opacity: .7 }, z: 1 }]);
+        var fy = S.beFy;
+        $('sa-be-rev-t').innerHTML = esc(fy || '') + 'E revenue estimate <span class="tw-muted">₹ Cr</span>';
+        $('sa-be-eps-t').innerHTML = esc(fy || '') + 'E EPS estimate <span class="tw-muted">₹</span>';
+        beChart('sa-be-rev', stepSeries(function (r) { return r.fy[fy] ? r.fy[fy].rev : null; }, function (v) { return num(v, 0); }), function (v) { return '₹' + num(v, 0) + ' Cr'; });
+        beChart('sa-be-eps', stepSeries(function (r) { return r.fy[fy] ? r.fy[fy].eps : null; }, function (v) { return num(v, 1); }), function (v) { return '₹' + num(v, 1); });
+
+        // one table per broker, newest report first; changes against the same broker's previous report
+        $('sa-be-tables').innerHTML = shown.map(function (b, bi) {
+            var latest = b.reports[b.reports.length - 1];
+            var cols = Object.keys(latest.fy).filter(function (f) { return !latest.fy[f].actual; }).sort();
+            var rows = b.reports.slice().reverse().map(function (r, k, arr) {
+                var prev = arr[k + 1];
+                var tds = '<td class="l">' + fmtD(r.date) + '<small class="tw-muted" style="font-weight:400">' + esc(r.quarter) + '</small></td>' +
+                    '<td class="l ' + recoCls(r.reco) + '"><b>' + esc(r.reco || '–') + '</b></td>' +
+                    '<td>' + px(r.tp) + chgSmall(r.tp, prev && prev.tp) + '</td>' +
+                    '<td>' + (r.tp && r.price ? '<span class="' + cls(r.tp / r.price - 1) + '">' + pct(r.tp / r.price - 1, 1) + '</span>' : '–') + '</td>';
+                cols.forEach(function (f) {
+                    var v = r.fy[f], pv = prev && prev.fy[f];
+                    tds += '<td>' + (v && v.rev != null ? num(v.rev, 0) + chgSmall(v.rev, pv && pv.rev) : '–') + '</td>' +
+                           '<td>' + (v && v.eps != null ? num(v.eps, 1) + chgSmall(v.eps, pv && pv.eps) : '–') + '</td>';
+                });
+                tds += '<td class="l"><span class="fwd" title="' + esc(r.fwd || '') + '">' + esc(r.fwd || '') + '</span></td>';
+                return '<tr' + (k >= 4 ? ' class="sa-old"' : '') + '>' + tds + '</tr>';
+            }).join('');
+            var head = '<thead><tr class="grp"><th colspan="4"></th>' + cols.map(function (f) { return '<th colspan="2">' + esc(f) + 'E</th>'; }).join('') + '<th></th></tr>' +
+                '<tr><th class="l">Report</th><th class="l">Rating</th><th>Target</th><th>Upside then</th>' +
+                cols.map(function () { return '<th>Revenue ₹ Cr</th><th>EPS ₹</th>'; }).join('') + '<th class="l">Valuation basis</th></tr></thead>';
+            return '<details' + (bi < 4 ? ' open' : '') + '><summary>' + bChip(P, b.label) + ' Broker ' + esc(b.label) + ' · ' + b.reports.length + ' report' + (b.reports.length > 1 ? 's' : '') +
+                ' · latest ' + esc(latest.reco || '') + ' ' + px(latest.tp) + '</summary><div class="sa-tbl-wrap"><table class="sa-tbl">' + head + '<tbody>' + rows + '</tbody></table></div>' +
+                (b.reports.length > 4 ? '<button type="button" class="sa-more">Show all ' + b.reports.length + ' reports</button>' : '') + '</details>';
+        }).join('');
+    }
+
+    // =====================================================================
+    // Peers through the brokers' eyes: /public/api/getbrokerpeers/{t}
+    // =====================================================================
+    function renderPeers() {
+        var R = S.peers, card = $('sa-peer-card');
+        if (!R || !R.groups || !R.groups.length || !R.groups.some(function (g) { return g.stocks.length > 1; })) { card.hidden = true; return; }
+        card.hidden = false;
+        var P = pal(), fys = R.fys || [];
+        function g(v) { return v == null ? '–' : '<span class="' + cls(v) + '">' + pct(v, 1) + '</span>'; }
+        var head = '<thead><tr class="grp"><th colspan="9"></th>' + fys.map(function (f) { return '<th colspan="2">' + esc(f) + 'E</th>'; }).join('') + '</tr>' +
+            '<tr><th class="l">Stock</th><th>MCap ₹ Cr</th><th>Price</th><th class="l">Broker</th><th class="l">Report</th><th class="l">Rating</th><th>Target</th><th>Upside</th>' +
+            '<th class="l">Valuation basis</th>' + fys.map(function () { return '<th>Rev g</th><th>EPS g</th>'; }).join('') + '</tr></thead>';
+        var nCols = 9 + fys.length * 2;
+        $('sa-peer-body').innerHTML = R.groups.map(function (grp) {
+            var body = grp.stocks.map(function (s) {
+                var bs = s.brokers, rows = [];
+                var link = '<a href="/public/stockanalysis/' + encodeURIComponent(s.ticker) + '" target="_blank" rel="noopener">' + esc(s.name || s.ticker) + '</a><span class="t">' + esc(s.ticker) + '</span>';
+                var lead = function (span) {
+                    return '<td class="l stock" rowspan="' + span + '">' + link + '</td><td rowspan="' + span + '">' + (s.mcap != null ? num(s.mcap, 0) : '–') + '</td>' +
+                        '<td rowspan="' + span + '">' + px(s.price) + '</td>';
+                };
+                if (!bs.length) return '<tbody class="stk' + (s.self ? ' self' : '') + '"><tr>' + lead(1) + '<td class="l tw-muted" colspan="' + (nCols - 3) + '">No recent broker report</td></tr></tbody>';
+                bs.forEach(function (b, i) {
+                    var tds = (i === 0 ? lead(bs.length) : '') +
+                        '<td class="l">' + bChip(P, b.label) + '</td><td class="l">' + fmtD(b.date) + '</td>' +
+                        '<td class="l ' + recoCls(b.reco) + '"><b>' + esc(b.reco || '–') + '</b></td>' +
+                        '<td>' + px(b.tp) + '</td><td>' + g(b.upside) + '</td>' +
+                        '<td class="l"><span class="fwd" title="' + esc(b.fwd || '') + '">' + esc(b.fwd || '–') + '</span></td>';
+                    fys.forEach(function (f) { var v = b.fy[f] || {}; tds += '<td>' + g(v.revG) + '</td><td>' + g(v.epsG) + '</td>'; });
+                    rows.push('<tr>' + tds + '</tr>');
+                });
+                return '<tbody class="stk' + (s.self ? ' self' : '') + '">' + rows.join('') + '</tbody>';
+            }).join('');
+            return '<div class="sa-peer-grp">' + esc(grp.name) + ' <span class="tw-muted" style="font-weight:400">· ' + grp.stocks.length + ' stocks</span></div>' +
+                '<div class="sa-tbl-wrap"><table class="sa-tbl">' + head + body + '</table></div>';
+        }).join('');
     }
 
     // =====================================================================
@@ -994,6 +1171,8 @@
         if (S.fin) renderFundamentals();
         if (S.details) renderWorkbook();
         renderConsensus();
+        if (S.be) renderBroker();
+        if (S.peers) renderPeers();
     }
 
     bindSeg('sa-range', 'data-r', 'range', function () { S.sel = null; S.pending = null; renderPrice(); });
@@ -1001,6 +1180,30 @@
     bindSeg('sa-period', 'data-p', 'period', renderFundamentals);
     bindSeg('sa-wb-period', 'data-p', 'wbPeriod', renderWorkbook);
     $('sa-wb-all').addEventListener('change', renderWorkbook);
+    $('sa-be-tables').addEventListener('click', function (e) {   // older reports of a broker: show / hide
+        var b = e.target.closest('button.sa-more');
+        if (!b) return;
+        var tbl = b.parentNode.querySelector('table'), all = tbl.classList.toggle('all');
+        b.textContent = all ? 'Show latest 4 reports' : 'Show all ' + tbl.tBodies[0].rows.length + ' reports';
+    });
+    function bePick(e, only) {
+        var b = e.target.closest('button[data-b]');
+        if (!b || !S.be) return;
+        var k = b.getAttribute('data-b');
+        if (only) {   // double-click: this broker only (the price line stays as it is)
+            S.be.brokers.forEach(function (x) { S.beOff[x.label] = x.label !== k; });
+            if (k === 'P') S.beOff.P = false;
+        } else S.beOff[k] = !S.beOff[k];
+        renderBroker();
+    }
+    $('sa-be-pick').addEventListener('click', function (e) { if (e.detail < 2) bePick(e, false); });
+    $('sa-be-pick').addEventListener('dblclick', function (e) { bePick(e, true); });
+    $('sa-be-fy').addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-f]');
+        if (!b) return;
+        S.beFy = b.getAttribute('data-f');
+        renderBroker();
+    });
     ['sa-res', 'sa-mcap'].forEach(function (id) {       // on/off toggles: result-day markers, market cap line
         var key = id === 'sa-res' ? 'res' : 'mcap';
         $(id).addEventListener('click', function () {
@@ -1027,7 +1230,12 @@
     var pFin = getJSON('/public/api/getstockfinancials/' + t).then(function (r) { S.fin = r; }).catch(function () { S.fin = null; });
     loadLive();
     setInterval(loadLive, 120000);   // the server caches quotes for 2 minutes
+    loadMarkets();
+    setInterval(loadMarkets, 120000);   // the server caches index quotes for 2 minutes
     getJSON('/public/api/getanalystviews/' + t).then(function (r) { S.views = r; renderViews(); }).catch(function () {});
+    var pBe = getJSON('/public/api/getbrokerestimates/' + t).then(function (r) { S.be = r; }).catch(function () { S.be = null; });
+    Promise.all([pBe, pOhlc]).then(renderBroker);   // the target chart draws the price behind the targets
+    getJSON('/public/api/getbrokerpeers/' + t).then(function (r) { S.peers = r; renderPeers(); }).catch(function () {});
     Promise.all([pFin, pOhlc]).then(function () {   // result-day markers need the workbook's dates and the prices
         var any = S.ohlc.d.length > 0 && resultDays().length > 0;
         $('sa-res').hidden = !any;

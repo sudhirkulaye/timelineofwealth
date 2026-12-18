@@ -108,7 +108,7 @@ public class NseBse500 implements Serializable {
         this.listingDate = stockUniverse.getListingDate();
 
         if (isBse500 == 1 || isNse500 == 1) {
-            this.includedIndexName = "NSE-BSe500";
+            this.includedIndexName = "NSE-BSE500";
         }
         if (isBse200 == 1 || isNse200 == 1) {
             this.includedIndexName = "NSE-BSE200";

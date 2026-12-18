@@ -16,6 +16,7 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
     $scope.flagPricePerformance = true;
     $scope.flagAdditionalInfo = true;
     $scope.flagConsensus = true;
+    $scope.flagBrokers = true;
     $scope.reverseSort = false;
 
     showRecords();
@@ -48,6 +49,7 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
                 if (response != undefined) {
                     $scope.stocks = response.data;
                     attachConsensus();
+                    attachBrokerGrowth();
                 } else {
                     $scope.stocks = [];
                 }
@@ -60,6 +62,11 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
         $http.get("/public/api/getstocklistconsensus").then(function (response) {
             $scope.consensus = (response && response.data) || {};
             attachConsensus();
+        });
+
+        $http.get("/public/api/getbrokergrowth").then(function (response) {
+            $scope.brokerGrowth = (response && response.data) || {};
+            attachBrokerGrowth();
         });
 
     }
@@ -83,6 +90,24 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
             stock.cons = cons;
         });
         if (latest) $scope.consensusAsOf = latest;
+    }
+
+    // Broker views (AnalystViewTracker.xlsx): each broker's latest report, with revenue and EPS growth for the stock's
+    // Y1..Y3 fiscal years. Sort keys: bg.upAvg (average upside), bg.rev1 / bg.eps1 (average Y1 growth).
+    $scope.brokerGrowth = {};
+    function attachBrokerGrowth() {
+        angular.forEach($scope.stocks, function (stock) {
+            var g = $scope.brokerGrowth[stock.ticker];
+            if (!g || !g.brokers || !g.brokers.length) { stock.bg = null; return; }
+            var price = Number(stock.latestPrice), ups = [];
+            var brokers = g.brokers.map(function (b) {
+                var up = (b.tp && price > 0) ? b.tp / price - 1 : null;
+                if (up != null) ups.push(up);
+                return angular.extend({ upside: up }, b);
+            });
+            stock.bg = { date: g.date, fys: g.fys, brokers: brokers, rev1: g.revAvg[0], eps1: g.epsAvg[0],
+                         upAvg: ups.length ? ups.reduce(function (a, x) { return a + x; }, 0) / ups.length : null };
+        });
     }
 
     // CMP (delayed, display only) for the rows on screen: /public/api/getlivequotes, 100 tickers per call.
@@ -259,7 +284,8 @@ module.controller('StockListController', function($scope, $http, $filter, $timeo
 
     var VIEWS = { BasicInfo: 'flagBasicInfo', FundamentalInfo: 'flagFundamentalInfo',
         CapitalStructureInfo: 'flagCapitalStructureInfo', Valuations: 'flagValuations',
-        PricePerformance: 'flagPricePerformance', AdditionalInfo: 'flagAdditionalInfo', Consensus: 'flagConsensus' };
+        PricePerformance: 'flagPricePerformance', AdditionalInfo: 'flagAdditionalInfo', Consensus: 'flagConsensus',
+        Brokers: 'flagBrokers' };
     $scope.showColumns = function(selectedOption) {
         angular.forEach(VIEWS, function (flag, view) { $scope[flag] = (view !== selectedOption); });
     }

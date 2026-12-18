@@ -52,7 +52,7 @@ public class ConsensusService {
 
     /**
      * Latest consensus per ticker: {asOf, analysts, tpAvg, tpMin, tpMax, fy1, eps1Avg/Min/Max, fy2, eps2Avg/Min/Max,
-     * tpRev4w, eps1Rev4w, eps2Rev4w, score, scoreRank, brokers:{"1":{reco,tp}, "2":..}}.
+     * tpRev4w, eps1Rev4w, eps2Rev4w, tpRev13w, eps1Rev13w, eps2Rev13w, score, scoreRank, brokers:{"1":{reco,tp}, "2":..}}.
      * A stock whose latest snapshot is more than five weeks older than the newest week is left out.
      */
     public Map<String, Map<String, Object>> latestByTicker() {
@@ -103,6 +103,8 @@ public class ConsensusService {
                     m.put("score", dbl(rs, "score"));
                     m.put("scoreRank", intOrNull(rs, "score_rank"));
                 });
+
+        change13wByTicker(out);
 
         for (Map.Entry<String, Map<String, Map<String, Object>>> e : brokerViews().entrySet()) {
             Map<String, Object> m = out.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>());
@@ -536,6 +538,50 @@ public class ConsensusService {
         Collections.sort(s);
         int n = s.size();
         return n % 2 == 1 ? s.get(n / 2) : (s.get(n / 2 - 1) + s.get(n / 2)) / 2;
+    }
+
+    /**
+     * 13-week change of the consensus average target (tpRev13w) and of the fy1 / fy2 average EPS (eps1Rev13w, eps2Rev13w)
+     * for the stocks in {@code out}: each stock's latest snapshot against its own snapshot at least 88 days earlier
+     * (13 weekly files back), the same fiscal year at both ends. Left out when the price moved by a split-sized ratio
+     * (below 0.6x or above 1.7x) in between, because the weekly files are not adjusted for splits.
+     */
+    private void change13wByTicker(Map<String, Map<String, Object>> out) {
+        // ticker -> date -> {fin_year -> eps_avg}, plus "~tp" and "~px"
+        Map<String, TreeMap<LocalDate, Map<String, Double>>> hist = new HashMap<>();
+        jdbc.query("SELECT ticker, date, fin_year, tp_avg, eps_avg, current_price FROM yahoo_consensus " +
+                        "WHERE date >= (SELECT DATE_SUB(MAX(date), INTERVAL 140 DAY) FROM yahoo_consensus)",
+                (ResultSet rs) -> {
+                    Map<String, Double> snap = hist.computeIfAbsent(rs.getString(1), k -> new TreeMap<>())
+                            .computeIfAbsent(rs.getDate(2).toLocalDate(), k -> new HashMap<>());
+                    Double tp = dbl(rs, 4), eps = dbl(rs, 5), px = dbl(rs, 6);
+                    if (tp != null) snap.putIfAbsent("~tp", tp);
+                    if (px != null) snap.putIfAbsent("~px", px);
+                    if (eps != null) snap.put(rs.getString(3), eps);
+                });
+        for (Map.Entry<String, Map<String, Object>> e : out.entrySet()) {
+            TreeMap<LocalDate, Map<String, Double>> h = hist.get(e.getKey());
+            Object asOf = e.getValue().get("asOf");
+            if (h == null || h.isEmpty() || asOf == null) continue;
+            Map.Entry<LocalDate, Map<String, Double>> now = h.floorEntry(LocalDate.parse(asOf.toString()));
+            if (now == null) continue;
+            Map.Entry<LocalDate, Map<String, Double>> base = h.floorEntry(now.getKey().minusDays(88));
+            if (base == null) continue;
+            Map<String, Double> a = now.getValue(), b = base.getValue();
+            Double pa = a.get("~px"), pb = b.get("~px");
+            if (pa != null && pb != null && pb > 0 && (pa / pb < 0.6 || pa / pb > 1.7)) continue;
+            Map<String, Object> m = e.getValue();
+            m.put("tpRev13w", ratio(a.get("~tp"), b.get("~tp")));
+            for (String slot : new String[]{"1", "2"}) {
+                Object fy = m.get("fy" + slot);
+                if (fy != null) m.put("eps" + slot + "Rev13w", ratio(a.get(fy.toString()), b.get(fy.toString())));
+            }
+        }
+    }
+
+    private static Double ratio(Double now, Double then) {
+        if (now == null || then == null || Math.abs(then) < 0.01) return null;
+        return (now - then) / Math.abs(then);
     }
 
     /**

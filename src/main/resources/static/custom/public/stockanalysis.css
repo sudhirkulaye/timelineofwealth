@@ -25,7 +25,7 @@
 .sa-readout .big { font-size: 16px; font-weight: 650; }
 .sa-readout .x { margin-left: auto; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 6px; }
 .sa-readout .x:hover { background: var(--hover); color: var(--ink); }
-.sa-res-ico { color: var(--accent); font-size: .85em; }
+.sa-res-ico { color: #8e5bf0; font-size: .95em; }
 .sa-mc-sw { display: inline-block; width: 12px; height: 0; border-top: 2px dashed var(--s4); vertical-align: 3px; }
 .sa-chart { width: 100%; }
 .sa-chart-price { height: 460px; cursor: crosshair; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
@@ -67,3 +67,71 @@
 .sa-rating.sell { background: color-mix(in srgb, var(--neg) 14%, transparent); color: var(--neg); }
 .sa-rating.hold { background: color-mix(in srgb, var(--s4) 18%, transparent); color: var(--s4); }
 .sa-note.buy { border-left-color: var(--pos); } .sa-note.sell { border-left-color: var(--neg); } .sa-note.hold { border-left-color: var(--s4); }
+
+/* market indices strip */
+.sa-mkt { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
+.sa-mkt-i { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-variant-numeric: tabular-nums; }
+.sa-mkt-i .n { font-size: 12px; color: var(--muted); font-weight: 500; }
+.sa-mkt-i .v { font-size: 14px; font-weight: 650; color: var(--ink); }
+.sa-mkt-i .c { font-size: 12px; font-weight: 600; }
+.sa-mkt-t { align-self: center; font-size: 11.5px; color: var(--muted); }
+
+/* broker targets and estimates */
+.sa-be-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 22px; }
+.sa-chart-be { height: 260px; }
+.sa-legend-pad { visibility: hidden; }
+@media (max-width: 1100px) { .sa-be-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .sa-be-grid { grid-template-columns: 1fr; } .sa-legend-pad { display: none; } }
+.sa-be-tables { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 14px; }
+.sa-be-tables details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink); margin: 4px 0 6px; }
+.sa-tbl-wrap { overflow-x: auto; }
+table.sa-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink2); }
+table.sa-tbl th { font-weight: 600; font-size: 11.5px; color: var(--muted); text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.sa-tbl td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: top; }
+table.sa-tbl th.l, table.sa-tbl td.l { text-align: left; }
+table.sa-tbl thead tr.grp th { text-align: center; color: var(--ink); border-bottom: 0; }
+table.sa-tbl td small { display: block; font-size: 11px; font-weight: 600; }
+table.sa-tbl td .fwd { display: block; color: var(--muted); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+table.sa-tbl tbody.stk { border-top: 2px solid var(--border); }
+table.sa-tbl tbody.self td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+table.sa-tbl tr.avg td { color: var(--ink); font-weight: 600; background: var(--chip); }
+table.sa-tbl td.stock a { font-weight: 600; color: var(--accent); }
+table.sa-tbl td.stock .t { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.sa-bchip { display: inline-block; line-height: 16px; min-width: 24px; text-align: center; font-size: 10.5px; font-weight: 700; padding: 1px 5px; border-radius: 5px; color: #fff; }
+.sa-peer-grp { font-size: 13px; font-weight: 600; color: var(--ink); margin: 12px 0 4px; }
+table.sa-tbl:not(.all) tr.sa-old { display: none; }
+.sa-more { border: 0; background: transparent; color: var(--accent); font-size: 12px; cursor: pointer; padding: 6px 0 0; }
+
+/* compact company bar pinned under the 64px top bar */
+.sa-sticky { position: sticky; top: 64px; z-index: 15; height: 0; }
+.sa .sa-sticky .sa-sticky-in {
+    position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; overflow: hidden;
+    padding: 7px 14px; background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.10); opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .15s, transform .15s;
+    font-variant-numeric: tabular-nums;
+}
+.sa .sa-sticky .sa-sticky-in.sa-on { opacity: 1; transform: none; pointer-events: auto; }
+.sa-st-name { font-size: 15px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 120px; flex: 0 1 auto; }
+.sa-sticky-in > span:not(.sa-st-name):not(.sa-st-mkt) { flex-shrink: 0; }
+.sa-st-p { font-size: 15px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.sa-st-c { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.sa-st-mkt { margin-left: auto; display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; }
+
+/* compact index chips: in the top bar on wide screens, in the pinned company bar below that */
+.sa-mi { display: inline-flex; flex-direction: column; line-height: 1.15; padding: 3px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sa-mi .n { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.sa-mi .v { font-size: 12.5px; font-weight: 650; color: var(--ink); }
+.sa-mi .v b { font-size: 11px; font-weight: 600; margin-left: 5px; }
+.sa-mkt-nav { display: none; gap: 6px; margin-left: 12px; }
+@media (min-width: 1360px) {
+    .sa-mkt-nav { display: flex; }
+    .sa-mkt, .sa-st-mkt { display: none !important; }
+}
+@media (max-width: 1359px) { .sa-st-mkt .sa-mi:nth-child(n+4) { display: none; } }
+@media (max-width: 1150px) { .sa-st-mkt .sa-mi:nth-child(n+3) { display: none; } }
+@media (max-width: 900px) { .sa-st-mkt { display: none; } }
+
+/* broker picker */
+.sa-be-pick button i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; background: var(--c); }
+.sa-be-pick button:not(.on) i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.sa-be-pick button:not(.on) { color: var(--muted); }
