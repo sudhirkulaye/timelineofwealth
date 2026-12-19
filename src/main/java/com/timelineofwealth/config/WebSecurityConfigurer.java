@@ -2,9 +2,9 @@ package com.timelineofwealth.config;
 
 import com.timelineofwealth.controllers.UserViewController;
 import com.timelineofwealth.repositories.UserRepository;
-import com.timelineofwealth.service.AccountService;
 import com.timelineofwealth.service.CustomAuthenticationFailureHandler;
 import com.timelineofwealth.service.CustomUserDetailsService;
+import com.timelineofwealth.service.LoginAttemptService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +21,10 @@ import org.springframework.security.config.annotation.web.configuration.WebSecur
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 
 @Configuration
@@ -34,7 +38,7 @@ public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
     CustomUserDetailsService userDetailsService;
 
     @Autowired
-    private AccountService accountService;
+    private LoginAttemptService loginAttemptService;
 
     @Override
     protected void configure(HttpSecurity http) throws Exception {
@@ -45,13 +49,27 @@ public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
                 .antMatchers("/userlogin").permitAll()
                 .antMatchers("/about").permitAll()
                 .antMatchers("/content/**").permitAll()
+                // monitoring and the API list are for the administrator only
+                .antMatchers("/actuator/**", "/jsondoc/**", "/jsondoc-ui.html").hasRole("ADMIN")
                 .antMatchers("/user/**").hasRole("END_USER")
                 .antMatchers("/admin/**").hasRole("ADMIN")
                 .antMatchers("/adviser/**").hasRole("ADVISER")
                 .anyRequest()
                 .authenticated() //.and().exceptionHandling().accessDeniedPage("/error/403")
                 .and()
-                .csrf().disable()
+                // CSRF: the token is in the XSRF-TOKEN cookie; AngularJS sends it as X-XSRF-TOKEN on its own,
+                // /custom/csrf.js adds it to forms, fetch and jQuery calls
+                .csrf().csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .and()
+                .addFilterBefore(new LoginThrottleFilter(loginAttemptService), UsernamePasswordAuthenticationFilter.class)
+                .headers()
+                .referrerPolicy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)
+                .and()
+                // limits that do not restrict the scripts, styles and fonts the pages load
+                .contentSecurityPolicy("frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'")
+                .and()
+                .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"))
+                .and()
                 .formLogin()
                 .loginPage("/userlogin")
                 .defaultSuccessUrl("/default", true)
@@ -70,7 +88,7 @@ public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
 
     @Bean
     public AuthenticationFailureHandler authenticationFailureHandler() {
-        return new CustomAuthenticationFailureHandler(accountService);
+        return new CustomAuthenticationFailureHandler(loginAttemptService);
     }
 
 

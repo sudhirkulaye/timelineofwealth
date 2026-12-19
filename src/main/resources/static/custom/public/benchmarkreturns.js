@@ -10,7 +10,7 @@ module.controller('BenchmarkReturnsController', function($scope, $http, $filter)
 
     function showRecords(){
 
-        url = "/public/api/getbenchmarktwrrsummary";
+        url = "/user/api/getbenchmarktwrrsummary";
         $http.get(url).
             then(function (response) {
                 if (response != undefined) {
@@ -20,7 +20,7 @@ module.controller('BenchmarkReturnsController', function($scope, $http, $filter)
                 }
             });
 
-        url = "/public/api/getbenchmarktwrrmonthly";
+        url = "/user/api/getbenchmarktwrrmonthly";
         $http.get(url).
             then(function (response) {
                 if (response != undefined) {

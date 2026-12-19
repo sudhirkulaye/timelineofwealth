@@ -1,56 +1,176 @@
 <!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml"  xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:include="fragments/header :: common-header" />
 <body class="nav-md">
+<link href="../../static/custom/public/infopages.css" th:href="@{/custom/public/infopages.css(v=20261219)}" rel="stylesheet" />
 <div class="container body">
     <div class="main_container">
-        <!-- sidebar menu -->
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
-        <!-- /sidebar menu -->
-
-        <!-- top navigation -->
         <div th:replace="fragments/publictopnavigation :: common-publictopnavigation" />
-        <!-- /top navigation -->
 
-        <!-- page content -->
         <div class="right_col" role="main">
-            <div class="row">
-                <div class="col-md-12 col-sm-12 col-xs-12">
-                    <div class="x_panel">
-                        <div class="x_title">
-                            <font color="green"><strong><h1>Contact Us</h1></strong></font>
-                            <div class="clearfix"></div>
+            <div class="tw-page">
+                <header class="ip-hero">
+                    <p class="ip-kick">Contact</p>
+                    <h1>Let's build something useful</h1>
+                    <p>Personal websites on your own domain, and research built on data you can trust. Tell me what you have in mind and I will get back to you, usually within two working days.</p>
+                </header>
+
+                <div class="ct-grid">
+                    <!-- ========== what I can help with ========== -->
+                    <div>
+                        <div class="ct-svc">
+                            <div class="ct-svc-item">
+                                <span class="ct-ico"><i class="fa fa-globe" aria-hidden="true"></i></span>
+                                <h3>Personal website on your own domain</h3>
+                                <p>A fast, mobile-friendly site that is yours: domain registration or transfer, hosting, HTTPS and a professional email address, set up end to end.</p>
+                            </div>
+                            <div class="ct-svc-item">
+                                <span class="ct-ico"><i class="fa fa-database" aria-hidden="true"></i></span>
+                                <h3>Data-driven in-house research</h3>
+                                <p>Company, sector and market research built on your own data: screeners, valuation models and dashboards that refresh on their own.</p>
+                            </div>
+                            <div class="ct-svc-item">
+                                <span class="ct-ico"><i class="fa fa-line-chart" aria-hidden="true"></i></span>
+                                <h3>Investment analytics and tools</h3>
+                                <p>Calculators, portfolio tracking and performance reports, like the tools on this site, shaped to the way you work.</p>
+                            </div>
+                            <div class="ct-svc-item">
+                                <span class="ct-ico"><i class="fa fa-cogs" aria-hidden="true"></i></span>
+                                <h3>Automating data work</h3>
+                                <p>Excel, SQL and Python workflows that collect, clean and update data, so reports stay current without manual copying.</p>
+                            </div>
                         </div>
-                        <div class="x_content">
-                            <br />
-                            <h2>For any query, clarification:</h2>
-                            <p />
-                            <h1><i class="fa fa-envelope"></i> <font color="green">Email:</font>  <a href="mailto:" target="_top">sudhir.kulaye@gmail.com </a></h1>
-                            <p />
-                            <h1><i class="fa fa-wechat"></i> <font color="green">Call:</font> <a href="intent://send/9819980951#Intent;scheme=smsto;package=com.whatsapp;action=android.intent.action.SENDTO;end">+919819980951</a></h1>
-                            <p />
-                            <!--<h1><i class="fa fa-twitter-square"></i> <font color="green">Twitter: </font><a href="https://twitter.com/sudhirkulaye" target="_top"> @sudhirkulaye</a></h1>-->
-                            <br />
-                        </div>
+
+                        <section class="tw-card">
+                            <h2>How it works</h2>
+                            <p class="tw-sub">No obligation at any step.</p>
+                            <ol class="ct-steps">
+                                <li><b>Send a message</b>A few lines on what you need is enough to start.</li>
+                                <li><b>A short call</b>We talk through your goals, your data and what already exists.</li>
+                                <li><b>A clear proposal</b>Scope, timeline and cost in writing, before any work begins.</li>
+                            </ol>
+                        </section>
                     </div>
+
+                    <!-- ========== form ========== -->
+                    <section class="tw-card ct-form-card" aria-labelledby="ct-h">
+                        <div id="ct-formwrap">
+                            <h2 id="ct-h">Send a message</h2>
+                            <p class="tw-sub">All fields are required.</p>
+                            <div class="ct-status" id="ct-status" role="alert"></div>
+
+                            <form id="ct-form" novalidate="novalidate" autocomplete="on">
+                                <div class="ct-row">
+                                    <div class="ct-f" data-f="name">
+                                        <label for="ct-name">Name<span class="req">*</span></label>
+                                        <input type="text" id="ct-name" name="name" maxlength="100" autocomplete="name" placeholder="Your full name" />
+                                        <p class="ct-err"></p>
+                                    </div>
+                                    <div class="ct-f" data-f="email">
+                                        <label for="ct-email">Email<span class="req">*</span></label>
+                                        <input type="email" id="ct-email" name="email" maxlength="254" autocomplete="email" inputmode="email" placeholder="name@example.com" />
+                                        <p class="ct-err"></p>
+                                    </div>
+                                </div>
+
+                                <div class="ct-f" data-f="phone">
+                                    <label for="ct-phone">Phone<span class="req">*</span></label>
+                                    <div class="ct-phone">
+                                        <input type="text" id="ct-cc" name="countryCode" value="+91" maxlength="5" list="ct-cc-list" autocomplete="tel-country-code" inputmode="tel" aria-label="Country code" />
+                                        <input type="tel" id="ct-phone" name="phone" maxlength="20" autocomplete="tel-national" inputmode="tel" placeholder="10-digit mobile number" />
+                                    </div>
+                                    <datalist id="ct-cc-list">
+                                        <option value="+91">India</option>
+                                        <option value="+1">USA, Canada</option>
+                                        <option value="+44">United Kingdom</option>
+                                        <option value="+971">UAE</option>
+                                        <option value="+65">Singapore</option>
+                                        <option value="+61">Australia</option>
+                                        <option value="+64">New Zealand</option>
+                                        <option value="+49">Germany</option>
+                                        <option value="+33">France</option>
+                                        <option value="+31">Netherlands</option>
+                                        <option value="+41">Switzerland</option>
+                                        <option value="+353">Ireland</option>
+                                        <option value="+966">Saudi Arabia</option>
+                                        <option value="+974">Qatar</option>
+                                        <option value="+968">Oman</option>
+                                        <option value="+965">Kuwait</option>
+                                        <option value="+973">Bahrain</option>
+                                        <option value="+852">Hong Kong</option>
+                                        <option value="+60">Malaysia</option>
+                                        <option value="+81">Japan</option>
+                                        <option value="+27">South Africa</option>
+                                        <option value="+977">Nepal</option>
+                                        <option value="+94">Sri Lanka</option>
+                                        <option value="+880">Bangladesh</option>
+                                    </datalist>
+                                    <p class="ct-hint"><span>Country code is +91 for India; change it if you are elsewhere.</span></p>
+                                    <p class="ct-err"></p>
+                                </div>
+
+                                <div class="ct-f" data-f="subject">
+                                    <label for="ct-subject">Subject<span class="req">*</span></label>
+                                    <div class="ct-topics" id="ct-topics" role="group" aria-label="Pick a topic">
+                                        <button type="button">Personal website</button>
+                                        <button type="button">In-house research</button>
+                                        <button type="button">Investment tools</button>
+                                        <button type="button">Data automation</button>
+                                        <button type="button">Something else</button>
+                                    </div>
+                                    <input type="text" id="ct-subject" name="subject" maxlength="150" placeholder="Pick a topic above or type your own" />
+                                    <p class="ct-err"></p>
+                                </div>
+
+                                <div class="ct-f" data-f="message">
+                                    <label for="ct-message">Message<span class="req">*</span></label>
+                                    <textarea id="ct-message" name="message" maxlength="5000" placeholder="What would you like to build or find out? Any timeline or budget in mind?"></textarea>
+                                    <p class="ct-hint"><span></span><span id="ct-count">0 / 5000</span></p>
+                                    <p class="ct-err"></p>
+                                </div>
+
+                                <div class="ct-hp" aria-hidden="true">
+                                    <label for="ct-website">Website</label>
+                                    <input type="text" id="ct-website" name="website" tabindex="-1" autocomplete="off" />
+                                </div>
+
+                                <div class="ct-f" data-f="captcha">
+                                    <label for="ct-captcha">Type the code shown<span class="req">*</span></label>
+                                    <div class="ct-cap">
+                                        <img id="ct-capimg" alt="Security code: six letters and numbers" width="190" height="60" />
+                                        <button type="button" class="ct-icon-btn" id="ct-capnew" title="Show a new code" aria-label="Show a new code"><i class="fa fa-refresh" aria-hidden="true"></i></button>
+                                        <input type="text" id="ct-captcha" name="captcha" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" />
+                                    </div>
+                                    <p class="ct-err"></p>
+                                </div>
+
+                                <div class="ct-foot">
+                                    <p>Your details are used only to reply to you and are never shared or sold. See the <a href="/public/privacy">Privacy Policy</a>.</p>
+                                    <button type="submit" class="ct-send" id="ct-send"><i class="fa fa-paper-plane" aria-hidden="true"></i> Send message</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="ct-done" id="ct-done" hidden="hidden">
+                            <span class="ct-ico"><i class="fa fa-check" aria-hidden="true"></i></span>
+                            <h2>Message received</h2>
+                            <p id="ct-done-text">Thank you. I will reply by email or phone.</p>
+                            <button type="button" class="ct-link-btn" id="ct-again">Send another message</button>
+                        </div>
+                    </section>
                 </div>
             </div>
         </div>
-        <!-- /page content -->
 
-        <!-- footer content -->
         <div th:replace="fragments/publicfooter :: common-publicfooter" />
-        <!-- /footer content -->
     </div>
 </div>
 <script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
-<!-- Bootstrap -->
 <script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
-<!-- FastClick -->
 <script src="../../static/vendors/fastclick/lib/fastclick.js" th:src="@{/vendors/fastclick/lib/fastclick.js}"></script>
-<!-- NProgress -->
 <script src="../../static/vendors/nprogress/nprogress.js" th:src="@{/vendors/nprogress/nprogress.js}"></script>
-<!-- Custom Theme Scripts -->
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+<script src="../../static/custom/public/contactus.js" th:src="@{/custom/public/contactus.js(v=20261219)}"></script>
 </body>
 </html>

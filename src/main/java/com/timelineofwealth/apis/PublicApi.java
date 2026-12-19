@@ -6,7 +6,9 @@ import com.timelineofwealth.entities.*;
 import com.timelineofwealth.service.CommonService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,6 +20,12 @@ import java.util.Map;
 public class PublicApi {
     private final Logger logger = LoggerFactory.getLogger(PublicApi.class);
     private final CommonService commonService;
+
+    /**
+     * Feeds no page calls (getschemedetails, getstockvaluationhistory, getpricemovements) answer 404.
+     * Set to true to serve them again. Fund-house, scheme-name and benchmark feeds moved to UserLookupApi (/user/api).
+     */
+    private static final boolean UNUSED_APIS_ENABLED = false;
 
     public PublicApi(CommonService commonService){
         this.commonService = commonService;
@@ -44,36 +52,9 @@ public class PublicApi {
         return commonService.getSubindustries();
     }
 
-    @RequestMapping(value = "/getdistinctfundhouse", method = RequestMethod.GET)
-    public List<String> getDistinctFundHouse() {
-        logger.debug(String.format("Call public/api/getdistinctfundhouse/"));
-
-        return commonService.getDistinctFundHouse();
-    }
-
-    @RequestMapping(value = "/getschemenames/{fundHouse}", method = RequestMethod.GET)
-    public List<MutualFundDTO> getSchemeNames(@PathVariable String fundHouse) {
-        logger.debug(String.format("Call public/api/getschemenames/" + fundHouse));
-
-        return commonService.getSchemeNames(fundHouse);
-    }
-
-    @RequestMapping(value = "/getschemenames/{fundHouse}/{directRegular}", method = RequestMethod.GET)
-    public List<MutualFundDTO> getSchemeNames(@PathVariable String fundHouse, @PathVariable String directRegular) {
-        logger.debug(String.format("Call public/api/getschemenames/"+fundHouse+"/"+directRegular));
-
-        return commonService.getSchemeNames(fundHouse,directRegular);
-    }
-
-    @RequestMapping(value = "/getschemenames/{fundHouse}/{directRegular}/{dividendGrowth}", method = RequestMethod.GET)
-    public List<MutualFundDTO> getSchemeNames(@PathVariable String fundHouse, @PathVariable String directRegular, @PathVariable String dividendGrowth) {
-        logger.debug(String.format("Call public/api/getschemenames/"+fundHouse+"/"+directRegular+"/"+dividendGrowth));
-
-        return commonService.getSchemeNames(fundHouse,directRegular,dividendGrowth);
-    }
-
     @RequestMapping(value = "/getschemedetails/{fundHouse}/{category}", method = RequestMethod.GET)
     public List<MutualFundDTO> getSchemeDetails(@PathVariable String fundHouse, @PathVariable String category) {
+        if (!UNUSED_APIS_ENABLED) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         logger.debug(String.format("Call public/api/getschemedetails/"+fundHouse+"/"+category));
 
         return commonService.getSchemeDetails(fundHouse,category);
@@ -95,6 +76,7 @@ public class PublicApi {
 
     @RequestMapping(value = "/getstockvaluationhistory/{ticker}", method = RequestMethod.GET)
     public List<StockValuationHistory> getStockValuationHistory(@PathVariable String ticker){
+        if (!UNUSED_APIS_ENABLED) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         logger.debug(String.format("Call public/api/getstockvaluationhistory/"+ticker));
 
         return commonService.getStockValuationHistory(ticker);
@@ -102,6 +84,7 @@ public class PublicApi {
 
     @RequestMapping(value = "/getpricemovements/{ticker}", method = RequestMethod.GET)
     public List<StockPriceMovementHistory> getPriceMovements(@PathVariable String ticker){
+        if (!UNUSED_APIS_ENABLED) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         logger.debug((String.format("Call public/api/getpricemovements"+ticker)));
         return commonService.getPriceMovements(ticker);
     }
@@ -156,19 +139,6 @@ public class PublicApi {
     public List<IndexStatistics> getindexreturnstats(){
         logger.debug(String.format("Call public/api/getindexreturnstats"));
         return commonService.getIndexReturnStatistics("ALL");
-    }
-
-    @RequestMapping(value = "/getbenchmarktwrrsummary", method = RequestMethod.GET)
-    public List<BenchmarkTwrrSummaryDTO> getBenchmarkTwrrSummary() {
-        logger.debug(String.format("Call user/api/getbenchmarktwrrsummary/"));
-
-        return commonService.getBenchmarkTwrrSummary();
-    }
-
-    @RequestMapping(value = "/getbenchmarktwrrmonthly", method = RequestMethod.GET)
-    public List<BenchmarkTwrrMonthlyDTO> getBenchmarkTwrrMonthly() {
-        logger.debug(String.format("Call user/api/getbenchmarktwrrmonthly/"));
-        return commonService.getBenchmarkTwrrMonthly();
     }
 
     @RequestMapping(value = "/getpricehistory", method = RequestMethod.GET)

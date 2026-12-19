@@ -109,7 +109,7 @@ module.controller('WealthDetailsController', function($scope, $http, $filter) {
                 }
             });
 
-        var publicapiurl = "/public/api/getdistinctfundhouse";
+        var publicapiurl = "/user/api/getdistinctfundhouse";
         $http.get(publicapiurl).
             then(function (response) {
                 if (response != undefined) {
@@ -161,7 +161,7 @@ module.controller('WealthDetailsController', function($scope, $http, $filter) {
     }
 
     $scope.getSchemeNames = function getSchemeNames() {
-        var publicapiurl = "/public/api/getschemenames";
+        var publicapiurl = "/user/api/getschemenames";
         var params = "";
         //console.log($scope.sipForm.fundHouse);
         if ($scope.dummy.fundHouse != "" || $scope.dummy.fundHouse != undefined){

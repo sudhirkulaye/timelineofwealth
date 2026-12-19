@@ -11,8 +11,14 @@
             <section class="login_content">
                 <form  role="form" action="/userlogin" th:action="@{/userlogin}"  method="POST">
                     <h1>Sign In</h1>
-                    <div th:if="${param.error}">
-                        <p style="font-size: 20; color: #FF1C19;">Email or Password invalid, please verify</p>
+                    <div th:if="${param.error != null and param.error[0] == 'locked'}">
+                        <p style="color: #FF1C19;">Too many failed attempts. Sign-in is paused for 15 minutes; please try again later.</p>
+                    </div>
+                    <div th:if="${param.error != null and param.error[0] == 'inactive'}">
+                        <p style="color: #FF1C19;">This account is inactive. Please use the Contact page to have it re-activated.</p>
+                    </div>
+                    <div th:if="${param.error != null and param.error[0] != 'locked' and param.error[0] != 'inactive'}">
+                        <p style="color: #FF1C19;">Email or Password invalid, please verify</p>
                     </div>
                     <div th:if="${param.logout}" class="alert alert-success">
                         You have been logged out.
@@ -23,7 +29,6 @@
                     <div>
                         <input type="password" class="form-control" placeholder="Password" name="password" id="password"  required="" />
                     </div>
-                    <input name="_csrf" type="hidden" value="" />
                     <div>
                         <!--a class="btn btn-default submit" href="index.html">Log in</a-->
                         <button class="btn btn-default submit" name="Submit" value="Login" type="Submit" >Sign In</button>
@@ -35,8 +40,7 @@
 
                     <div class="separator">
                         <p class="change_link">New to site?
-                            <!-- a href="#signup" class="to_register"> Create Account </a-->
-                            <a href="/public/contactus" class="to_register"> Create Account </a>
+                            <a href="/public/contactus" class="to_register"> Get in touch </a>
                         </p>
 
                         <div class="clearfix"></div>

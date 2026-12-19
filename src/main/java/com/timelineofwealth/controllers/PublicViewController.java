@@ -88,6 +88,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/services")
     public String services(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -106,7 +107,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/contactus - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Contact Us");
+        model.addAttribute("title", "Contact");
+        model.addAttribute("description", "Personal websites on your own domain and data-driven in-house research. Send a message.");
         return "public/contactus";
     }
 
@@ -135,6 +137,15 @@ public class PublicViewController {
     }
 
     /**
+     * Public pages that are not in the left menu (fragments/publicsidebarmenu.html) redirect to the home page:
+     * services, pmsapp, wealthmanagementapp, ethicalstandards, whyindependentadvice, saa, research,
+     * downloadresearch, indianeconomy, benchmarkreturns, bankanalysis1..3, stockbubblechart (blog0001 has its own flag).
+     * Still served though not in the menu: home, userlogin, stockanalysis/{ticker} (opened from the screener and search)
+     * privacy and contactus (footer and sign-in page). Set to true to serve the unlisted pages again.
+     */
+    private static final boolean UNLISTED_PAGES_ENABLED = false;
+
+    /**
      * The only blog post (chapter notes on the book "Financial Shenanigans") follows the book's structure, headings and
      * case examples closely, so it is not published. The template stays in the repo; set to true to serve it again.
      */
@@ -155,6 +166,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/wealthmanagementapp")
     public String wealthManagementapp(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -167,6 +179,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/pmsapp")
     public String pmsApp(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -180,6 +193,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/ethicalstandards")
     public String ethicalStandards(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -192,6 +206,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/whyindependentadvice")
     public String whyIndependentAdvice(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -210,13 +225,14 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/privacy - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Sudhir Kulaye");
+        model.addAttribute("title", "Privacy Policy");
         return "public/privacy";
     }
 
 
     @RequestMapping(value = "/public/saa")
     public String assetClasses(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -277,6 +293,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/research")
     public String research(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -326,6 +343,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/indianeconomy")
     public String indianEconomy(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -374,6 +392,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/benchmarkreturns")
     public String benchmarkReturns(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -386,6 +405,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/bankanalysis1")
     public String bankAnalysis1(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -398,6 +418,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/bankanalysis2")
     public String bankAnalysis2(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -410,6 +431,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/bankanalysis3")
     public String bankAnalysis3(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -422,6 +444,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/stockbubblechart")
     public String stockBubbleChart(HttpServletRequest request, Model model){
+        if (!UNLISTED_PAGES_ENABLED) return "redirect:/";
         String ipAddress = request.getRemoteAddr();
         String browser = request.getHeader("User-Agent");
         String os = System.getProperty("os.name");
@@ -434,6 +457,7 @@ public class PublicViewController {
 
     @RequestMapping(value = "/public/downloadresearch/{ticker}")
     public void downloadresearch(@PathVariable String ticker, Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!UNLISTED_PAGES_ENABLED) { response.sendRedirect("/"); return; }
         logger.debug(String.format("/public/downloadresearch/ %s", ticker));
 
         String fileName = ticker+".pdf";
