@@ -43,6 +43,8 @@
                             </div>
                         </div>
                         <div class="x_content">
+                            <div class="alert alert-success" ng-show="closeMessage">{{closeMessage}}</div>
+                            <div class="alert alert-danger" ng-show="closeError">{{closeError}}</div>
                             <div class="table-responsive">
                                 <table class="table table-hover">
                                     <thead>
@@ -51,8 +53,9 @@
                                         <th>Member ID</th>
                                         <th>Member Name</th>
                                         <!--<th>Relationship</th>-->
+                                        <th>MOSL Code</th>
                                         <th>Download PDF</th>
-                                        <th></th>
+                                        <th>Close Client</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -62,7 +65,19 @@
                                         <td>{{client.memberName}}</td>
                                         <!--<td>{{client.relationship}}</td>-->
                                         <!--<td> <img th:href="@{'/adviser/api/generatepmspdf/{{client.memberid}}/'}"><img src="../../static/images/pdf-download.png"  th:src="@{/images/pdf-download.png}" /> </a> </td>-->
+                                        <td>{{client.moslCode}}</td>
                                         <td> <a th:href="@{'generatepmspdf/{{client.memberid}}/'}"> <i class="fa fa-download"></i> </a> </td>
+                                        <td>
+                                            <button type="button" class="btn btn-xs btn-default" ng-hide="closing.memberid == client.memberid"
+                                                    ng-click="startClose(client)">Close</button>
+                                            <span ng-show="closing.memberid == client.memberid">
+                                                Close on <input type="date" ng-model="closing.date" />
+                                                <small class="text-danger">All active portfolios of this client will be marked Closed (nothing is deleted).</small>
+                                                <button type="button" class="btn btn-xs btn-danger" ng-disabled="closing.busy"
+                                                        ng-click="confirmClose(client)">Confirm close</button>
+                                                <button type="button" class="btn btn-xs btn-default" ng-click="cancelClose()">Cancel</button>
+                                            </span>
+                                        </td>
                                     </tr>
                                     </tbody>
                                 </table>

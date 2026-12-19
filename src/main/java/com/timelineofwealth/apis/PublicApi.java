@@ -23,7 +23,7 @@ public class PublicApi {
 
     /**
      * Feeds no page calls (getschemedetails, getstockvaluationhistory, getpricemovements) answer 404.
-     * Set to true to serve them again. Fund-house, scheme-name and benchmark feeds moved to UserLookupApi (/user/api).
+     * Set to true to serve them again.
      */
     private static final boolean UNUSED_APIS_ENABLED = false;
 

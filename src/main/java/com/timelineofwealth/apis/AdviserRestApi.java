@@ -1,9 +1,7 @@
 package com.timelineofwealth.apis;
 
 import com.timelineofwealth.dto.ClientDTO;
-import com.timelineofwealth.dto.ConsolidatedAssetsDTO;
 import com.timelineofwealth.entities.Composite;
-import com.timelineofwealth.entities.CompositeConstituents;
 import com.timelineofwealth.entities.User;
 import com.timelineofwealth.service.AdviserService;
 import com.timelineofwealth.service.CommonService;
@@ -46,16 +44,6 @@ public class AdviserRestApi {
     }
 
 
-    @RequestMapping(value = "/getclients", method = RequestMethod.GET)
-    public List<ClientDTO> getClients() {
-        logger.debug(String.format("Call adviser/api/getusermembers/"));
-
-        UserDetails userDetails =
-                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        User user = commonService.getLoggedInUser(userDetails);
-        return adviserService.getClients(user.getEmail());
-    }
-
     @RequestMapping(value = "/getpmsclients", method = RequestMethod.GET)
     public List<ClientDTO> getPMSClients() {
         logger.debug(String.format("Call adviser/api/getpmsclients/"));
@@ -66,16 +54,6 @@ public class AdviserRestApi {
         return adviserService.getPMSClients(user.getEmail());
     }
 
-    @RequestMapping(value = "/getconsolidatedassetsofclient", method = RequestMethod.POST)
-    public List<ConsolidatedAssetsDTO> getConsolidatedAssets(@RequestBody String clientemail) {
-        logger.debug(String.format("Call adviser/api/getconsolidatedassetsofclient for {%s}", clientemail));
-
-        UserDetails userDetails =
-                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        User user = commonService.getLoggedInUser(userDetails);
-        return adviserService.getConsolidatedAssets(user.getEmail(),clientemail);
-    }
-
     @RequestMapping(value = "/getcomposites", method = RequestMethod.GET)
     public List<Composite> getComposites() {
         logger.debug(String.format("Call adviser/api/getcomposites "));
@@ -83,32 +61,158 @@ public class AdviserRestApi {
         return adviserService.getComposites();
     }
 
-    @RequestMapping(value = "/getcompositedetails", method = RequestMethod.GET)
-    public List<CompositeConstituents> getCompositeDetails() {
-        logger.debug(String.format("Call adviser/api/getcompositedetails "));
+    @Autowired
+    private com.timelineofwealth.service.ConsensusService consensusService;
 
-        return adviserService.getCompositeDetails();
+    /**
+     * Model portfolio page: holdings with consensus and broker views, and daily performance against
+     * NIFTY, NIFTY200, BSEMidCap and BSESmallCap since inception, for one of the adviser's composites.
+     */
+    @RequestMapping(value = "/getmodelperformance/{compositeid}", method = RequestMethod.GET)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getModelPerformance(@PathVariable long compositeid) {
+        try {
+            com.timelineofwealth.entities.Composite c = adviserService.getOwnComposite(loggedInEmail(), compositeid);
+            return org.springframework.http.ResponseEntity.ok(
+                    consensusService.modelPortfolio(c.getAdviserMemberid(), c.getPortfolioid(), c.getName()));
+        } catch (IllegalArgumentException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
     }
 
-    @RequestMapping(value = "/deletecompositedetail", method = RequestMethod.POST)
-    public List<CompositeConstituents> deleteCompositeDetails(@RequestBody CompositeConstituents deleteRecord) {
-        logger.debug(String.format("Call adviser/api/deletecompositedetails " + deleteRecord.getShortName()));
-        adviserService.deleteCompositeDetails(deleteRecord);
-        return getCompositeDetails();
+    /** Model and active client portfolios of one composite, for the Generate Transactions page. */
+    @RequestMapping(value = "/getrebalancedata/{compositeid}", method = RequestMethod.GET)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getRebalanceData(
+            @PathVariable long compositeid) {
+        try {
+            return org.springframework.http.ResponseEntity.ok(adviserService.getRebalanceData(loggedInEmail(), compositeid));
+        } catch (IllegalArgumentException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
     }
 
-    @RequestMapping(value = "/updatewcompositedetail", method = RequestMethod.PUT)
-    public List<CompositeConstituents> updateWealthDetailsRecord(@RequestBody CompositeConstituents editedRecord) {
-        logger.debug("Call user/api/updatecompositedetails/ " + editedRecord.getShortName());
-        adviserService.updateCompositeDetails(editedRecord);
-        return getCompositeDetails();
+    /**
+     * Saves the instruction lines to JupyterProjects\EmailAutomation\transactions.txt, the file
+     * 1_TransactionEmailDrafts.bat opens and turns into Gmail drafts. Body: {"text": "..."}.
+     */
+    @RequestMapping(value = "/savetransactionstext", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> saveTransactionsText(
+            @RequestBody java.util.Map<String, String> body) {
+        try {
+            java.nio.file.Path file = java.nio.file.Paths.get(transactionsFile);
+            String text = String.valueOf(body.get("text")).replace("\r\n", "\n").replace("\n", "\r\n");
+            java.nio.file.Files.write(file, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return org.springframework.http.ResponseEntity.ok(java.util.Collections.singletonMap("file", file.toString()));
+        } catch (Exception e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", "Could not save " + transactionsFile + ": " + e.getMessage()));
+        }
     }
 
-    @RequestMapping(value = "/addcompositedetail", method = RequestMethod.POST)
-    public List<CompositeConstituents> addWealthDetailsRecord(@RequestBody CompositeConstituents newRecord) {
-        logger.debug("Call user/api/addcompositedetail/ " + newRecord.getShortName());
-        adviserService.addCompositeDetails(newRecord);
-        return getCompositeDetails();
+    @org.springframework.beans.factory.annotation.Value(
+            "${pms.transactions.file:C:\\MyDocuments\\03Business\\02workspace\\JupyterProjects\\EmailAutomation\\transactions.txt}")
+    private String transactionsFile;
+
+    @RequestMapping(value = "/getbenchmarks", method = RequestMethod.GET)
+    public List<com.timelineofwealth.entities.Benchmark> getBenchmarks() {
+        return adviserService.getBenchmarks();
+    }
+
+    /** Body: {"name": "NEW-ONE", "description": "...", "benchmarkid": 1}. Answers {"file"} or 400 {"error"}. */
+    @RequestMapping(value = "/createcomposite", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> createComposite(
+            @RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> adviserService.createComposite(loggedInEmail(), body.get("name"), body.get("description"),
+                Integer.parseInt(String.valueOf(body.get("benchmarkid")).trim())));
+    }
+
+    /** Body: {"compositeid": 5}. Answers {"file"} or 400 {"error"}. */
+    @RequestMapping(value = "/deletecomposite", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> deleteComposite(
+            @RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> adviserService.deleteComposite(loggedInEmail(),
+                Long.parseLong(String.valueOf(body.get("compositeid")).trim())));
+    }
+
+    private String loggedInEmail() {
+        UserDetails userDetails =
+                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return commonService.getLoggedInUser(userDetails).getEmail();
+    }
+
+    /** Runs a change that saves a SQL file; answers {"file": path} or 400 {"error": reason}. */
+    private org.springframework.http.ResponseEntity<java.util.Map<String, String>> sqlChange(
+            java.util.function.Supplier<String> change) {
+        try {
+            return org.springframework.http.ResponseEntity.ok(java.util.Collections.singletonMap("file", change.get()));
+        } catch (NumberFormatException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", "A number was expected"));
+        } catch (IllegalArgumentException | java.io.UncheckedIOException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
+    }
+
+    /** Composites with their model portfolio's real holdings (see AdviserService.getModelPortfolios). */
+    @RequestMapping(value = "/getmodelportfolios", method = RequestMethod.GET)
+    public List<com.timelineofwealth.dto.ModelPortfolioDTO> getModelPortfolios() {
+        UserDetails userDetails =
+                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = commonService.getLoggedInUser(userDetails);
+        return adviserService.getModelPortfolios(user.getEmail());
+    }
+
+    /**
+     * Creates a composite's model portfolio with its MOSL_CASH row. Body: {"compositeid": 3, "modelMemberid": 1,
+     * "modelPortfolioid": 3, "startDate": "2026-12-19", "startingCash": 1000000}.
+     * Answers {"file": SQL saved for the other laptop} or 400 {"error": reason}.
+     */
+    @RequestMapping(value = "/createmodelportfolio", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> createModelPortfolio(
+            @RequestBody java.util.Map<String, String> body) {
+        UserDetails userDetails =
+                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = commonService.getLoggedInUser(userDetails);
+        try {
+            String file = adviserService.createModelPortfolio(user.getEmail(),
+                    Long.parseLong(String.valueOf(body.get("compositeid")).trim()),
+                    Long.parseLong(String.valueOf(body.get("modelMemberid")).trim()),
+                    Integer.parseInt(String.valueOf(body.get("modelPortfolioid")).trim()),
+                    String.valueOf(body.get("startDate")).trim(),
+                    new java.math.BigDecimal(String.valueOf(body.get("startingCash")).trim()));
+            return org.springframework.http.ResponseEntity.ok(java.util.Collections.singletonMap("file", file));
+        } catch (NumberFormatException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", "Member, portfolio number and cash must be numbers"));
+        } catch (IllegalArgumentException | java.io.UncheckedIOException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Closes a client's active portfolios. Body: {"memberid": 1063, "closeDate": "2026-12-19"}.
+     * Answers {"file": path of the SQL saved for the other laptop} or 400 {"error": reason}.
+     */
+    @RequestMapping(value = "/closeclient", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> closeClient(
+            @RequestBody java.util.Map<String, String> body) {
+        UserDetails userDetails =
+                (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        User user = commonService.getLoggedInUser(userDetails);
+        try {
+            long memberid = Long.parseLong(String.valueOf(body.get("memberid")).trim());
+            String file = adviserService.closeClient(user.getEmail(), memberid, String.valueOf(body.get("closeDate")).trim());
+            return org.springframework.http.ResponseEntity.ok(java.util.Collections.singletonMap("file", file));
+        } catch (NumberFormatException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", "Unknown client"));
+        } catch (IllegalArgumentException | java.io.UncheckedIOException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
     }
 
 }

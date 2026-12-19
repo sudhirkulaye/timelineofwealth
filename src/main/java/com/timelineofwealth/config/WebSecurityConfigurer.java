@@ -1,6 +1,5 @@
 package com.timelineofwealth.config;
 
-import com.timelineofwealth.controllers.UserViewController;
 import com.timelineofwealth.repositories.UserRepository;
 import com.timelineofwealth.service.CustomAuthenticationFailureHandler;
 import com.timelineofwealth.service.CustomUserDetailsService;
@@ -32,7 +31,7 @@ import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 @EnableJpaRepositories(basePackageClasses = UserRepository.class)
 public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
 
-    private static final Logger logger = LoggerFactory.getLogger(UserViewController.class);
+    private static final Logger logger = LoggerFactory.getLogger(WebSecurityConfigurer.class);
 
     @Autowired
     CustomUserDetailsService userDetailsService;
@@ -51,7 +50,8 @@ public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
                 .antMatchers("/content/**").permitAll()
                 // monitoring and the API list are for the administrator only
                 .antMatchers("/actuator/**", "/jsondoc/**", "/jsondoc-ui.html").hasRole("ADMIN")
-                .antMatchers("/user/**").hasRole("END_USER")
+                // client (END_USER) pages were removed: only the adviser and admin sign in
+                .antMatchers("/user/**").denyAll()
                 .antMatchers("/admin/**").hasRole("ADMIN")
                 .antMatchers("/adviser/**").hasRole("ADVISER")
                 .anyRequest()

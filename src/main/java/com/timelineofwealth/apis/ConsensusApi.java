@@ -41,10 +41,4 @@ public class ConsensusApi {
     public Map<String, Object> getConsensusDashboard() {
         return consensusService.dashboard();
     }
-
-    /** Focus Five holdings with weights, named broker views and daily performance against the indices. */
-    @RequestMapping(value = "/adviser/api/getfocusfiveconsensus", method = RequestMethod.GET)
-    public Map<String, Object> getFocusFiveConsensus() {
-        return consensusService.focusFive();
-    }
 }

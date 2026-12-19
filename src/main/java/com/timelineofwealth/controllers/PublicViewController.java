@@ -81,9 +81,9 @@ public class PublicViewController {
             return "redirect:admin/uploadnsedailypricedata";
         }
         if (commonService.isAdviser(userDetails)){
-            return "redirect:adviser/listofclients";
+            return "redirect:adviser/modelportfolios";
         }
-        return "redirect:user/members";
+        return "redirect:/";  // client pages were removed; only admin and adviser can sign in
     }
 
     @RequestMapping(value = "/public/services")

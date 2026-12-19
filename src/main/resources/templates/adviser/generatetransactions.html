@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml"  xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md" th:attr="data-mode=${mode}" ng-app="GenerateTransactionsManagement" ng-controller="GenerateTransactionsController">
+<!--Angular JS-->
+<script src="../../static/vendors/angular/angular.min.js" th:src="@{/vendors/angular/angular.min.js}"></script>
+<!-- jQuery -->
+<script src="../../static/vendors/jquery/dist/jquery.min.js"  th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<!-- Bootstrap -->
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<!-- ui-bootstrap-tpls.js -->
+<script type="text/javascript" src="../../static/custom/ui-bootstrap-tpls.min.js" th:src="@{/custom/ui-bootstrap-tpls.min.js}"></script>
+<!--Angular custom filter (for group by) JS-->
+<script src="../../static/custom/angular-filter.js" th:src="@{/custom/angular-filter.js}"></script>
+<!-- custom angular script -->
+<script type="text/javascript" src="../../static/custom/adviser/generatetransactions.js" th:src="@{/custom/adviser/generatetransactions.js(v=20261219b)}"></script>
+<style>
+    .gt-buy { color: #1a7f37; font-weight: bold; }
+    .gt-sell { color: #c0392b; font-weight: bold; }
+    .gt-small { color: #999; }
+    .gt-num { text-align: right; }
+    .gt-settings input { width: 90px; display: inline-block; }
+    .gt-text { font-family: Consolas, monospace; font-size: 12px; width: 100%; }
+</style>
+<div class="container body">
+    <div class="main_container">
+        <!-- sidebar menu -->
+        <div th:replace="fragments/advisersidebarmenu :: common-advisersidebarmenu" />
+        <!-- /sidebar menu -->
+
+        <!-- top navigation -->
+        <div th:replace="fragments/usertopnavigation :: common-usertopnavigation" />
+        <!-- /top navigation -->
+
+        <!-- page content -->
+        <div class="right_col" role="main">
+            <div class="row">
+                <div class="col-md-12 col-sm-12 col-xs-12">
+                    <br />
+                    <!-- settings -->
+                    <div class="x_panel">
+                        <div class="x_title">
+                            <h1>{{mode == 'trades' ? 'What-if Trades' : 'Generate Transactions'}}</h1>
+                            <p ng-show="mode == 'trades'" class="text-muted">
+                                Try trades on the model portfolio, for example sell 50% of one stock and buy another with the proceeds.
+                                Every linked client gets the same trades in proportion (50% of their own holding, their own proceeds;
+                                share and rupee amounts scaled by client value / model value). Nothing else in their portfolio is touched.
+                                Buys are checked against cash plus the cash-like ETFs at the price you give (CMP by default).
+                                Nothing is saved: the real model portfolio does not change.
+                            </p>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content gt-settings form-inline">
+                            Composite
+                            <select class="form-control input-sm" ng-model="selectedCompositeid" ng-change="loadComposite()"
+                                    ng-options="m.compositeid as m.name for m in composites"></select>
+                            &nbsp; Minimum trade ₹ <input type="number" class="form-control input-sm" ng-model="settings.threshold" ng-change="recalculate()" />
+                            &nbsp; Transaction cost % <input type="number" step="any" class="form-control input-sm" ng-model="settings.costPct" ng-change="recalculate()" />
+                            <span ng-hide="mode == 'trades'">&nbsp; <label><input type="checkbox" ng-model="settings.usePlayground" ng-change="togglePlayground()" /> Use playground model</label></span>
+                            <div style="margin-top:8px">
+                                Cash-like ETFs <input type="text" class="form-control input-sm" style="width:320px"
+                                       ng-model="settings.cashLike" ng-change="cashLikeChanged()" ng-model-options="{debounce: 400}" />
+                                <span class="text-muted">counted as cash in the model and in client portfolios; sold only as much as needed to pay for buys</span>
+                            </div>
+                            <p class="text-muted" style="margin-top:8px">
+                                Targets are the model portfolio's weights (cash included), valued at the latest EOD prices.
+                                Trades smaller than the minimum are skipped, except selling a stock the model no longer holds,
+                                which is always sold in full. The transaction cost comes off the cash available for buys,
+                                and buys are scaled down if cash runs short.
+                            </p>
+                            <div class="alert alert-danger" ng-show="error">{{error}}</div>
+                        </div>
+                    </div>
+
+                    <!-- what-if trades on the model -->
+                    <div class="x_panel" ng-show="data && mode == 'trades'">
+                        <div class="x_title">
+                            <h2>Trades on the model: <strong>{{data.name}}</strong></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="form-inline gt-settings">
+                                <select class="form-control input-sm" ng-model="newTrade.side" ng-change="newTradeSideChanged()">
+                                    <option value="SELL">Sell</option>
+                                    <option value="BUY">Buy</option>
+                                </select>
+                                <select ng-show="newTrade.side == 'SELL'" class="form-control input-sm" style="width:auto"
+                                        ng-model="newTrade.sellTicker" ng-change="sellStockChanged()"
+                                        ng-options="h.ticker as (h.name + ' (' + (h.qty | number:0) + ' held)') for h in modelStockList">
+                                    <option value="">pick a stock the model holds</option>
+                                </select>
+                                <input ng-show="newTrade.side == 'BUY'" type="text" class="form-control input-sm" style="width:300px"
+                                       placeholder="Type a name or any ticker" ng-model="newTrade.stockText"
+                                       typeahead-on-select="setTradeStock($item)" typeahead-min-length="1"
+                                       uib-typeahead="s as (s.shortName + ' (' + s.ticker + ')') for s in buyChoices($viewValue)" />
+                                <input type="number" step="any" min="0" class="form-control input-sm" ng-model="newTrade.amount" title="Amount" />
+                                <select class="form-control input-sm" style="width:auto" ng-model="newTrade.basis">
+                                    <option value="pct" ng-if="newTrade.side == 'SELL'">% of the holding</option>
+                                    <option value="proceeds" ng-if="newTrade.side == 'BUY'">% of the sale proceeds</option>
+                                    <option value="value" ng-if="newTrade.side == 'BUY'">rupees</option>
+                                    <option value="qty">shares</option>
+                                </select>
+                                at price ₹ <input type="number" step="any" min="0" class="form-control input-sm" ng-model="newTrade.price"
+                                                  title="CMP by default; raise it to allow for the price moving on the day" />
+                                <button type="button" class="btn btn-sm btn-primary" ng-click="addTrade()">Add trade</button>
+                                <span class="text-muted" ng-show="newTrade.side == 'BUY' && stocks.length == 0">loading stock list...</span>
+                                <div class="text-muted" ng-show="newTrade.side == 'BUY'" style="margin-top:4px">
+                                    A stock not in the list: type its ticker and enter its price.</div>
+                            </div>
+                            <div class="alert alert-danger" ng-show="tradeWarning" style="margin-top:8px">{{tradeWarning}}</div>
+                            <table class="table table-condensed" ng-show="trades.length" style="margin-top:10px">
+                                <tr>
+                                    <th></th><th>Security</th><th>As entered</th>
+                                    <th class="gt-num">Shares</th><th class="gt-num">Price</th><th class="gt-num">Value</th><th></th>
+                                </tr>
+                                <tr ng-repeat="t in trades">
+                                    <td ng-class="t.side == 'BUY' ? 'gt-buy' : 'gt-sell'">{{t.side}}</td>
+                                    <td>{{t.name}} <small class="text-muted">{{t.ticker}}</small></td>
+                                    <td>{{basisLabel(t)}} <span class="text-warning" ng-show="t.note">({{t.note}})</span></td>
+                                    <td class="gt-num">{{t.qty | number:0}}</td>
+                                    <td class="gt-num">{{t.price | number:2}}</td>
+                                    <td class="gt-num">≈ ₹{{t.value | number:0}}</td>
+                                    <td><button type="button" class="btn btn-xs btn-default" ng-click="removeTrade(t)">Remove</button></td>
+                                </tr>
+                            </table>
+                            <p class="text-muted" ng-show="trades.length">
+                                Sells are worked out first. Buys "with % of the sale proceeds" share the money from all the sells after costs.
+                                Model cash (incl. cash-like ETFs) after these trades ≈ ₹{{tradeCashAfter | number:0}}.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- model / playground -->
+                    <div class="x_panel" ng-show="data">
+                        <div class="x_title">
+                            <h2>{{mode == 'trades' ? 'Model after the trades' : (settings.usePlayground ? 'Playground model' : 'Model portfolio')}}:
+                                <strong>{{data.name}}</strong>
+                                <small>{{data.model.moslCode || data.model.memberid}} portfolio {{data.model.portfolioid}},
+                                    value {{modelTotal | number:0}}</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <p ng-show="settings.usePlayground" class="text-warning">
+                                Playground: change weights, add or remove stocks. Nothing is saved and the real model portfolio
+                                is not changed. The model's own orders are listed below for adjusting prices; do not send them to MOSL.
+                            </p>
+                            <table class="table table-condensed table-hover">
+                                <thead>
+                                <tr>
+                                    <th>Security</th>
+                                    <th class="gt-num">Price</th>
+                                    <th class="gt-num">Model qty</th>
+                                    <th class="gt-num" ng-show="mode == 'trades'">New qty</th>
+                                    <th class="gt-num">Current weight %</th>
+                                    <th class="gt-num">{{mode == 'trades' ? 'New weight %' : 'Target weight %'}}</th>
+                                    <th ng-show="settings.usePlayground"></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr ng-repeat="t in targets">
+                                    <td>{{t.name}} <small class="text-muted">{{t.ticker}}</small></td>
+                                    <td class="gt-num">{{t.price | number:2}}</td>
+                                    <td class="gt-num">{{t.modelQty | number:0}}</td>
+                                    <td class="gt-num" ng-show="mode == 'trades'" ng-class="{'gt-buy': t.newQty > t.modelQty, 'gt-sell': t.newQty < t.modelQty}">{{t.newQty | number:0}}</td>
+                                    <td class="gt-num">{{t.currentWeight | number:2}}</td>
+                                    <td class="gt-num">
+                                        <span ng-hide="settings.usePlayground">{{t.weight | number:2}}</span>
+                                        <input ng-show="settings.usePlayground" type="number" step="any" min="0" style="width:80px"
+                                               ng-model="t.weight" ng-change="recalculate()" />
+                                    </td>
+                                    <td ng-show="settings.usePlayground">
+                                        <button type="button" class="btn btn-xs btn-default" ng-click="removeTarget(t)">Remove</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Cash <small class="text-muted">(MOSL Cash + {{settings.cashLike}})</small></th>
+                                    <td></td>
+                                    <td></td>
+                                    <td ng-show="mode == 'trades'"></td>
+                                    <td class="gt-num">{{modelCashWeight | number:2}}</td>
+                                    <td class="gt-num" ng-class="{'text-danger': targetCashWeight < 0}"><strong>{{targetCashWeight | number:2}}</strong></td>
+                                    <td ng-show="settings.usePlayground"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                            <div class="alert alert-danger" ng-show="targetCashWeight < 0">Target weights add up to more than 100%.</div>
+                            <div class="form-inline" ng-show="settings.usePlayground">
+                                Add stock
+                                <input type="text" class="form-control input-sm" style="width:320px" placeholder="Type a name or ticker"
+                                       ng-model="newStock" typeahead-on-select="addTarget($item)" typeahead-min-length="2"
+                                       uib-typeahead="s as (s.shortName + ' (' + s.ticker + ')') for s in stocks | filter:$viewValue | limitTo:12" />
+                                <span class="text-muted" ng-show="stocks.length == 0">loading stock list...</span>
+                            </div>
+
+                            <div ng-show="(settings.usePlayground || mode == 'trades') && modelOrders.length">
+                                <h4>Model portfolio orders (not for MOSL)</h4>
+                                <table class="table table-condensed">
+                                    <tr ng-repeat="o in modelOrders">
+                                        <td ng-class="o.side == 'BUY' ? 'gt-buy' : 'gt-sell'">{{o.side}}</td>
+                                        <td class="gt-num">{{o.qty | number:0}}</td>
+                                        <td>{{o.name}}</td>
+                                        <td class="gt-num">≈ ₹{{o.value | number:0}}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- clients -->
+                    <div class="x_panel" ng-show="data">
+                        <div class="x_title">
+                            <h2>Clients linked to {{data.name}} <small>{{results.length}} active portfolio(s)</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <div class="alert alert-info" ng-show="results.length == 0">No active client portfolios are linked to this composite.</div>
+                            <table class="table table-condensed table-hover" ng-show="results.length">
+                                <thead>
+                                <tr>
+                                    <th>Include</th>
+                                    <th>Client</th>
+                                    <th>MOSL Code</th>
+                                    <th class="gt-num">Portfolio</th>
+                                    <th class="gt-num">Value</th>
+                                    <th class="gt-num">Cash</th>
+                                    <th class="gt-num"><span ng-hide="mode == 'trades'">Largest drift %</span></th>
+                                    <th class="gt-num">Orders</th>
+                                    <th></th>
+                                </tr>
+                                </thead>
+                                <tbody ng-repeat="r in results">
+                                <tr>
+                                    <td><input type="checkbox" ng-model="r.include" ng-change="buildText()" /></td>
+                                    <td>{{r.name}}</td>
+                                    <td>{{r.moslCode}}</td>
+                                    <td class="gt-num">{{r.portfolioid}}</td>
+                                    <td class="gt-num">{{r.total | number:0}}</td>
+                                    <td class="gt-num">{{r.cash | number:0}}</td>
+                                    <td class="gt-num"><span ng-hide="mode == 'trades'">{{r.maxDrift | number:1}}</span></td>
+                                    <td class="gt-num">
+                                        <span ng-show="r.orders.length">{{r.orders.length}}</span>
+                                        <span ng-hide="r.orders.length" class="text-success">{{mode == 'trades' ? 'none' : 'aligned'}}</span>
+                                        <span ng-show="r.scaled" class="text-warning" title="Not enough cash: buys scaled down"> short of cash</span>
+                                    </td>
+                                    <td><a href="" ng-click="r.open = !r.open">{{r.open ? 'hide' : 'details'}}</a></td>
+                                </tr>
+                                <tr ng-show="r.open">
+                                    <td></td>
+                                    <td colspan="8">
+                                        <table class="table table-condensed" style="background:#fafafa">
+                                            <tr>
+                                                <th>Security</th>
+                                                <th class="gt-num">Qty</th>
+                                                <th class="gt-num">Value</th>
+                                                <th class="gt-num">Weight %</th>
+                                                <th class="gt-num">Target %</th>
+                                                <th>Order</th>
+                                            </tr>
+                                            <tr ng-repeat="l in r.lines">
+                                                <td>{{l.name}}</td>
+                                                <td class="gt-num">{{l.qty | number:0}}</td>
+                                                <td class="gt-num">{{l.value | number:0}}</td>
+                                                <td class="gt-num">{{l.weight | number:2}}</td>
+                                                <td class="gt-num">{{l.target | number:2}}</td>
+                                                <td>
+                                                    <span ng-show="l.order" ng-class="l.order.side == 'BUY' ? 'gt-buy' : 'gt-sell'">
+                                                        {{l.order.side}} {{l.order.qty | number:0}} (≈ ₹{{l.order.value | number:0}})</span>
+                                                    <span ng-show="!l.order && l.note" class="gt-small">{{l.note}}</span>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td>Cash</td>
+                                                <td></td>
+                                                <td class="gt-num">{{r.cash | number:0}}</td>
+                                                <td class="gt-num">{{r.cashWeight | number:2}}</td>
+                                                <td class="gt-num">{{targetCashWeight | number:2}}</td>
+                                                <td class="gt-small">after orders ≈ ₹{{r.cashAfter | number:0}}
+                                                    <span ng-show="r.scaled" class="text-warning"> (buys scaled down to fit cash)</span></td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- instruction text -->
+                    <div class="x_panel" ng-show="data">
+                        <div class="x_title">
+                            <h2>Instructions <small>{{lineCount}} line(s), sells first</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <textarea class="gt-text" rows="12" ng-model="instructionText"></textarea>
+                            <br />
+                            <button type="button" class="btn btn-sm btn-default" ng-click="copyText()">Copy</button>
+                            <button type="button" class="btn btn-sm btn-primary" ng-click="saveText()" ng-disabled="!instructionText">
+                                Save to transactions.txt</button>
+                            <span class="text-muted">then run 1_TransactionEmailDrafts.bat to create the Gmail drafts</span>
+                            <div class="alert alert-success" ng-show="saveMessage" style="margin-top:8px">{{saveMessage}}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- /page content -->
+
+        <!-- footer content -->
+        <div th:replace="fragments/publicfooter :: common-publicfooter" />
+        <!-- /footer content -->
+    </div>
+</div>
+<!-- Custom Theme Scripts -->
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+</body>
+</html>

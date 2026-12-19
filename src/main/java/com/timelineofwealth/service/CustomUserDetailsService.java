@@ -30,6 +30,13 @@ public class CustomUserDetailsService implements UserDetailsService {
         Optional<User> optionalUser = userRepository.findByEmail(username);
         User user = optionalUser.orElseThrow(() -> new UsernameNotFoundException("User Login Id Not Found"));
 
+        // Only the adviser and the administrator sign in; client (END_USER) pages were removed.
+        // Same error as an unknown login, so a client account does not reveal that it exists.
+        String role = user.getRoleName();
+        if (!"ROLE_ADMIN".equals(role) && !"ROLE_ADVISER".equals(role)) {
+            throw new UsernameNotFoundException("User Login Id Not Found");
+        }
+
         if (user.getActive() == 4) {
             throw new DisabledException("User account is inactive");
         }

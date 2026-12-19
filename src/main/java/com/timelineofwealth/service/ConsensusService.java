@@ -31,9 +31,8 @@ public class ConsensusService {
     private static final String[] INDICES = {"NIFTY", "NIFTY200", "BSEMidCap", "BSESmallCap"};
     private static final String[][] BROKER_NAMES = {{"1", "AMBIT"}, {"2", "MOSL"}, {"3", "AXIS"}, {"4", "PL"}};
     static final int TOP_N = 15;
-    static final int FOCUS_MEMBER_ID = 1;
-    static final int FOCUS_PORTFOLIO_ID = 2;
-    private static final Set<String> CASH_TICKERS = new HashSet<>(Collections.singletonList("MOSL_CASH"));
+    // MOSL cash and the liquid / gilt ETFs used to park it are all shown as cash
+    private static final Set<String> CASH_TICKERS = new HashSet<>(Arrays.asList("MOSL_CASH", "LIQUIDBEES", "LTGILTBEES", "LIQUIDCASE"));
 
     private final JdbcTemplate jdbc;
     private final AnalystViewService analystViewService;
@@ -674,11 +673,15 @@ public class ConsensusService {
     }
 
     // =====================================================================================================
-    // Focus Five (adviser only)
+    // Model portfolio of a composite (adviser only)
     // =====================================================================================================
 
-    public Map<String, Object> focusFive() {
+    /** Holdings with consensus and broker views, and daily performance vs the indices, of one model portfolio. */
+    public Map<String, Object> modelPortfolio(long memberid, int portfolioid, String label) {
+        final long FOCUS_MEMBER_ID = memberid;
+        final int FOCUS_PORTFOLIO_ID = portfolioid;
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("name", label);
         Date priceDate = jdbc.queryForObject("SELECT MAX(date) FROM nse_price_history", Date.class);
         out.put("priceDate", str(priceDate));
         out.put("asOf", str(jdbc.queryForObject("SELECT MAX(week_date) FROM consensus_weekly_score", Date.class)));
@@ -699,7 +702,7 @@ public class ConsensusService {
                     h.put("cost", dbl(rs, "cost"));
                     h.put("value", dbl(rs, "mv"));
                     h.put("firstBuy", str(rs.getDate("first_buy")));
-                    h.put("cash", CASH_TICKERS.contains(t));
+                    h.put("cash", t != null && CASH_TICKERS.contains(t.toUpperCase(Locale.ROOT)));
                     hold.put(t, h);
                 }, FOCUS_MEMBER_ID, FOCUS_PORTFOLIO_ID);
         double total = 0;
@@ -749,8 +752,8 @@ public class ConsensusService {
         out.put("holdings", holdings);
 
         // ---------------- daily performance vs indices
-        TreeMap<LocalDate, Double> nav = portfolioIndex();
-        out.put("performance", performance(nav));
+        TreeMap<LocalDate, Double> nav = portfolioIndex(memberid, portfolioid);
+        out.put("performance", performance(nav, label));
         Map<String, Object> twrr = jdbc.query("SELECT * FROM portfolio_twrr_summary WHERE memberid = ? AND portfolioid = ?",
                 rs -> {
                     if (!rs.next()) return null;
@@ -767,8 +770,8 @@ public class ConsensusService {
         return out;
     }
 
-    /** Daily unit value of the Focus Five model portfolio, cash flows taken out (a flow is assumed at the day's close). */
-    private TreeMap<LocalDate, Double> portfolioIndex() {
+    /** Daily unit value of a portfolio, cash flows taken out (a flow is assumed at the day's close). */
+    private TreeMap<LocalDate, Double> portfolioIndex(long FOCUS_MEMBER_ID, int FOCUS_PORTFOLIO_ID) {
         Map<LocalDate, Double> flows = new HashMap<>();
         jdbc.query("SELECT date, cashflow FROM portfolio_cashflow WHERE memberid = ? AND portfolioid = ?",
                 (ResultSet rs) -> { flows.merge(rs.getDate(1).toLocalDate(), -rs.getDouble(2), Double::sum); },
@@ -792,13 +795,13 @@ public class ConsensusService {
         return out;
     }
 
-    /** {dates, series:{FocusFive:[], NIFTY:[], ...} (unit values on common dates, since inception), returns:[{name, 1D, 1W, ...}]} */
-    private Map<String, Object> performance(TreeMap<LocalDate, Double> nav) {
+    /** {dates, series:{<label>:[], NIFTY:[], ...} (unit values on common dates, since inception), returns:[{name, 1D, 1W, ...}]} */
+    private Map<String, Object> performance(TreeMap<LocalDate, Double> nav, String label) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (nav.isEmpty()) return out;
         LocalDate end = nav.lastKey();
         Map<String, TreeMap<LocalDate, Double>> all = new LinkedHashMap<>();
-        all.put("Focus Five", nav);
+        all.put(label, nav);
         for (String ix : INDICES) all.put(ix, indexSeries(ix, nav.firstKey()));
 
         List<String> dates = new ArrayList<>();

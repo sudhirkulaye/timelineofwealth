@@ -21,65 +21,18 @@
         </div>
         <!-- /menu profile quick info -->
 
-        <div class="form-group">
-            <label>Select Client</label>
-            <div class="clearfix"></div>
-            <div>
-                <input type="text" typeahead-on-select="setSelectedClient($item)" ng-model="selectedClient" uib-typeahead="clientEmail for clientEmail in clientEmails | filter:$viewValue | limitTo:8"  />
-                <!--<select class="form-control" ng-model="selectedClient">-->
-                    <!--<option ng-repeat="clientEmail in clientEmails" value="{{clientEmail}}">{{clientEmail}}</option>-->
-                <!--</select>-->
-            </div>
-            <div class="clearfix"></div>
-        </div>
-
         <!-- sidebar menu -->
         <div id="sidebar-menu" class="main_menu_side hidden-print main_menu">
             <div class="menu_section">
                 <h3>Wealth Management</h3>
                 <ul class="nav side-menu">
-                    <li><a href="/adviser/listofclients"><i class="fa fa-laptop"></i> Dashobard </a></li>
-                    <!--<li><a><i class="fa fa-user"></i> Clients <span class="fa fa-chevron-down"></span></a>-->
-                        <!--<ul class="nav child_menu">-->
-                            <!--<li><a href="/adviser/members">Family Background</a></li>-->
-                            <!--<li><a href="/adviser/incexpsavings">Family Earnings &amp; Savings</a></li>-->
-                            <!--<li><a href="/adviser/liabilities">Liabilities</a></li>-->
-                            <!--<li><a href="/adviser/insurances">Insurances</a></li>-->
-                            <!--<li><a href="/adviser/liquidities">Liquidity Need/Goals</a></li>-->
-                        <!--</ul>-->
-                    <!--</li>-->
-                    <!--<li><a><i class="fa fa-money"></i> Transactions <span class="fa fa-chevron-down"></span></a>-->
-                        <!--<ul class="nav child_menu">-->
-                            <!--<li><a href="/adviser/sip">Regular Investments/SIPs</a></li>-->
-                            <!--<li><a href="/adviser/addassets">Add/Audit Assets</a></li>-->
-                            <!--<li><a href="/adviser/sellassets">Sell Assets</a></li>-->
-                        <!--</ul>-->
-                    <!--</li>-->
                     <li><a><i class="fa fa-pie-chart"></i> PMS <span class="fa fa-chevron-down"></span></a>
                         <ul class="nav child_menu">
                             <li><a href="/adviser/modelportfolios">Composites/Model Portfolio</a> </li>
-                            <li><a href="/adviser/focusfiveconsensus">Focus Five Consensus</a> </li>
-                            <li><a href="/adviser/generatetxns">Generate Transactions</a> </li>
-                            <li><a href="/adviser/clientportfolios">Client Portfolio</a> </li>
+                            <li><a href="/adviser/generatetransactions">Generate Transactions</a> </li>
+                            <li><a href="/adviser/whatiftrades">What-if Trades</a> </li>
+                            <li><a href="/adviser/modelperformance">Model Performance</a> </li>
                             <li><a href="/adviser/generatepdfreport">Download PDF for Clients</a> </li>
-                        </ul>
-                    </li>
-                    <li><a><i class="fa fa-pie-chart"></i> Wealth Distribution <span class="fa fa-chevron-down"></span></a>
-                        <ul class="nav child_menu">
-                            <li><a  href="/adviser/consolidatedassets">Consolidated Assets</a></li>
-                            <!--<li><a href="/adviser/wealthdistribution">Current Distribution</a></li>-->
-                            <!--<li><a href="/adviser/wealthhistory">Historical Distribution</a></li>-->
-                        </ul>
-                    </li>
-                </ul>
-            </div>
-            <div class="menu_section">
-                <h3>Advise</h3>
-                <ul class="nav side-menu">
-                    <li><a><i class="fa fa-comments-o"></i> Communications <span class="fa fa-chevron-down"></span></a>
-                        <ul class="nav child_menu">
-                            <li><a href="/adviser/ips">Investment Policy Statement</a></li>
-                            <li><a href="/adviser/queries">Queries</a></li>
                         </ul>
                     </li>
                 </ul>

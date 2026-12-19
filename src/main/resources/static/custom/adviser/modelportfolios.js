@@ -1,198 +1,109 @@
 var module = angular.module('ModelPortfoliosManagement', ['ui.bootstrap','angular.filter']);
 
-module.controller('ModelPortfoliosController', function($scope, $http, $filter, $locale) {
-    var urlBase="/adviser/api";
-    $scope.composites = [];
-    $scope.compositeDetails = [];
-    $scope.assetClasses = [];
-    $scope.industries = [];
-    $scope.stocks = [];
+// Composites with their model portfolio's real holdings; a composite without one can create it.
+module.controller('ModelPortfoliosController', function($scope, $http) {
+    $scope.models = [];
+    $scope.loaded = false;
+    $scope.message = "";
 
-    $scope.selectedCompositeid = 0;
-    $scope.enableAdd = true;
-    $scope.hideForm = true;
-    $scope.compositeDetailRecordForm = {
-            "key":{"compositeid":0,"ticker":""},
-            "name":"",
-            "shortName":"",
-            "assetClassid":"",
-            "subindustryid":0,
-            "targetWeight":0,
-            "maxWeight":0,
-            "minWeight":0,
+    function isoDate(d) {
+        var m = d.getMonth() + 1, day = d.getDate();
+        return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (day < 10 ? "0" : "") + day;
+    }
+
+    // Suggest the composite's own portfolio number unless another composite already uses it on that member;
+    // then the next free number.
+    function suggestPortfolioid(model) {
+        var used = {}, max = 0;
+        angular.forEach($scope.models, function(m) {
+            if (m !== model && m.modelStatus != 'Missing' && m.modelMemberid == model.modelMemberid) {
+                used[m.modelPortfolioid] = true;
+                max = Math.max(max, m.modelPortfolioid);
             }
-    $scope.dummyName = "";
+        });
+        return (model.modelPortfolioid > 0 && !used[model.modelPortfolioid]) ? model.modelPortfolioid : max + 1;
+    }
 
-    showRecords();
-
-    function showRecords(){
-        $scope.composites = new Array;
-
-        var url = "/getcomposites";
-        $http.get(urlBase + url).
+    function load() {
+        $http.get("/adviser/api/getmodelportfolios").
             then(function (response) {
-                if (response != undefined) {
-                    $scope.composites = response.data;
-                } else {
-                    $scope.composites = [];
-                }
+                $scope.models = (response && response.data) ? response.data : [];
+                angular.forEach($scope.models, function(model) {
+                    if (model.modelStatus == 'Missing') {
+                        var today = new Date();
+                        today.setHours(0, 0, 0, 0);
+                        model.form = {modelMemberid: model.modelMemberid, modelPortfolioid: suggestPortfolioid(model),
+                                      startDate: today, startingCash: 1000000, busy: false, error: ""};
+                    }
+                });
+                $scope.loaded = true;
+            }, function () {
+                $scope.loaded = true;
             });
+    }
+    load();
 
-        url = "/getcompositedetails";
-        $http.get(urlBase + url).
+    $scope.createModel = function(model) {
+        var f = model.form;
+        f.busy = true;
+        f.error = "";
+        $http.post("/adviser/api/createmodelportfolio", {
+                compositeid: String(model.compositeid), modelMemberid: String(f.modelMemberid),
+                modelPortfolioid: String(f.modelPortfolioid), startDate: isoDate(f.startDate),
+                startingCash: String(f.startingCash)}).
             then(function (response) {
-                if (response != undefined) {
-                    $scope.compositeDetails = response.data;
-                } else {
-                    $scope.compositeDetails = [];
-                }
+                $scope.message = "Created the model portfolio for " + model.name +
+                        ". Run this file in Workbench on the other laptop: " + response.data.file;
+                load();
+            }, function (response) {
+                f.busy = false;
+                f.error = (response.data && response.data.error) ? response.data.error :
+                        "Could not create the model portfolio (status " + response.status + ").";
             });
+    };
 
-        var publicapiurl = "/public/api/getassetclassifications";
-        $http.get(publicapiurl).
+    $scope.benchmarks = [];
+    $scope.newComposite = {name: "", description: "", benchmarkid: null, busy: false, error: ""};
+    $http.get("/adviser/api/getbenchmarks").then(function (response) {
+        $scope.benchmarks = (response && response.data) ? response.data : [];
+    });
+
+    $scope.createComposite = function() {
+        var c = $scope.newComposite;
+        c.busy = true;
+        c.error = "";
+        $http.post("/adviser/api/createcomposite", {name: c.name, description: c.description || "",
+                benchmarkid: String(c.benchmarkid)}).
             then(function (response) {
-                if (response != undefined) {
-                    $scope.assetClasses = response.data;
-                } else {
-                    $scope.assetClasses = [];
-                }
+                $scope.message = "Added composite " + c.name + ". Create its model portfolio below. " +
+                        "Run this file in Workbench on the other laptop: " + response.data.file;
+                $scope.newComposite = {name: "", description: "", benchmarkid: null, busy: false, error: ""};
+                load();
+            }, function (response) {
+                c.busy = false;
+                c.error = (response.data && response.data.error) ? response.data.error :
+                        "Could not add the composite (status " + response.status + ").";
             });
+    };
 
-        publicapiurl = "/public/api/getsubindustries";
-        $http.get(publicapiurl).
+    $scope.deleteComposite = function(model) {
+        model.deleteBusy = true;
+        model.deleteError = "";
+        $http.post("/adviser/api/deletecomposite", {compositeid: String(model.compositeid)}).
             then(function (response) {
-                if (response != undefined) {
-                    $scope.industries = response.data;
-                } else {
-                    $scope.industries = [];
-                }
+                $scope.message = "Deleted composite " + model.name +
+                        ". Run this file in Workbench on the other laptop: " + response.data.file;
+                load();
+            }, function (response) {
+                model.deleteBusy = false;
+                model.deleteError = (response.data && response.data.error) ? response.data.error :
+                        "Could not delete the composite (status " + response.status + ").";
             });
+    };
 
-        publicapiurl = "/public/api/getallstocks";
-        $http.get(publicapiurl).
-            then(function (response) {
-                if (response != undefined) {
-                    $scope.stocks = response.data;
-                } else {
-                    $scope.stocks = [];
-                }
-            });
-
-    }
-
-    $scope.setFilter = function(compositeid) {
-        $scope.enableAdd = false;
-        $scope.hideForm = true;
-        $scope.selectedCompositeid = compositeid;
-    }
-
-    $scope.filterCompositeConstituents = function (compositeDetail) {
-        if (compositeDetail.key.compositeid == $scope.selectedCompositeid ) {
-            return true;
-        }
-        return false;
-    }
-
-    $scope.showForm = function showForm() {
-        $scope.hideForm = false;
-        $scope.editMode = false;
-        $scope.compositeDetailRecordForm.key.compositeid = $scope.selectedCompositeid;
-        $scope.compositeDetailRecordForm.key.ticker = "";
-        $scope.compositeDetailRecordForm.name = "";
-        $scope.compositeDetailRecordForm.shortName = "";
-        $scope.compositeDetailRecordForm.assetClassid = 0;
-        $scope.compositeDetailRecordForm.subindustryid = 0;
-        $scope.compositeDetailRecordForm.targetWeight = 0;
-        $scope.compositeDetailRecordForm.maxWeight = 0;
-        $scope.compositeDetailRecordForm.minWeight = 0;
-        $scope.dummyName = "";
-    }
-
-    $scope.setStockDetails = function(stock) {
-        $scope.compositeDetailRecordForm.key.ticker = stock.ticker;
-        $scope.compositeDetailRecordForm.name = ""+stock.name;
-        $scope.compositeDetailRecordForm.shortName = stock.shortName;
-        $scope.compositeDetailRecordForm.assetClassid = ""+stock.assetClassid;
-        $scope.compositeDetailRecordForm.subindustryid = ""+stock.subindustryid;
-        console.log("stock.name : " + stock.name);
-        console.log("$scope.compositeDetailRecordForm.name : " + $scope.compositeDetailRecordForm.name);
-    }
-
-    $scope.editCompositeDetail = function editCompositeDetail(compositeDetail){
-        $scope.hideForm = false;
-        $scope.editMode = true;
-
-        $scope.compositeDetailRecordForm.key.compositeid = compositeDetail.key.compositeid;
-        $scope.compositeDetailRecordForm.key.ticker = compositeDetail.key.ticker;
-        $scope.compositeDetailRecordForm.name = compositeDetail.name;
-        $scope.compositeDetailRecordForm.shortName = compositeDetail.shortName;
-        $scope.compositeDetailRecordForm.assetClassid = compositeDetail.assetClassid;
-        $scope.compositeDetailRecordForm.subindustryid = compositeDetail.subindustryid;
-        $scope.compositeDetailRecordForm.targetWeight = compositeDetail.targetWeight;
-        $scope.compositeDetailRecordForm.maxWeight = compositeDetail.maxWeight;
-        $scope.compositeDetailRecordForm.minWeight = compositeDetail.minWeight;
-
-    }
-
-    $scope.deleteCompositeDetail = function deleteCompositeDetail(compositeDetail) {
-        var result = confirm("Are you sure you want to delete this item?");
-        if (result) {
-            var method = "POST";
-            var url = "/deletecompositedetail";
-            $http({
-                      method: method,
-                      url: urlBase + url,
-                      data: angular.toJson(compositeDetail),
-                      headers: {
-                          'Content-Type': 'application/json'
-                      }
-                  }).then(_success, _error);
-        }
-
-    }
-
-    $scope.processCompositeDetailRecord = function processCompositeDetailRecord() {
-        var method = "";
-        var url = "";
-        if($scope.compositeDetailRecordHtmlForm.$valid) {
-              //console.log('Posting ...:');
-              //Submit your form
-              if ($scope.editMode != true) {
-                  method = "POST";
-                  url = "/addcompositedetail";
-              } else {
-                  method = "PUT";
-                  url = "/updatewcompositedetail";
-              }
-              console.log("Before $scope.compositeDetailRecordForm.name : " + $scope.compositeDetailRecordForm.name);
-              $http({
-                  method: method,
-                  url: urlBase + url,
-                  data: angular.toJson($scope.compositeDetailRecordForm),
-                  headers: {
-                      'Content-Type': 'application/json'
-                  }
-              }).then(_success, _error);
-        }
-    }
-
-    function _success(res) {
-        if (res != undefined) {
-            $scope.compositeDetails = res.data;
-        } else {
-            $scope.compositeDetails = [];
-        }
-        //$scope.showTable();
-        $scope.hideForm = true;
-    }
-
-    function _error(res) {
-        var data = res.data;
-        var status = res.status;
-        var header = res.header;
-        var config = res.config;
-        alert("Error: " + status + ":" + data);
-        //$scope.showTable();
-        $scope.hideForm = true;
-    }
+    $scope.total = function(model, field) {
+        var sum = 0;
+        angular.forEach(model.holdings, function(h) { sum += Number(h[field] || 0); });
+        return sum;
+    };
 });

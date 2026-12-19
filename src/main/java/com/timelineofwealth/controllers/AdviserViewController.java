@@ -70,24 +70,6 @@ public class AdviserViewController {
         this.generatePDFReport = generatePDFReport;
     }
 
-    @RequestMapping(value = "/adviser/listofclients")
-    public String listOfClients(Model model, @AuthenticationPrincipal UserDetails userDetails){
-        Date dateToday = new Date();
-        model.addAttribute("processingDate", dateToday.toString()/*commonService.getProcessingDate()*/);
-        model.addAttribute("title", "TimelineOfWealth-Clients");
-        model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
-        return "adviser/listofclients";
-    }
-
-    @RequestMapping(value = "/adviser/consolidatedassets")
-    public String consolidatedAssets(Model model, @AuthenticationPrincipal UserDetails userDetails){
-        dateToday = publicApi.getSetupDates().getDateToday();
-        model.addAttribute("processingDate", dateToday.toString()/*commonService.getProcessingDate()*/);
-        model.addAttribute("title", "Consolidated Assets");
-        model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
-        return "adviser/consolidatedassets";
-    }
-
     @RequestMapping(value = "/adviser/generatepdfreport", method = RequestMethod.GET)
     public String generatePDFReport(Model model, @AuthenticationPrincipal UserDetails userDetails, HttpServletRequest request, HttpServletResponse response) throws IOException {
         dateToday = publicApi.getSetupDates().getDateToday();
@@ -108,12 +90,36 @@ public class AdviserViewController {
 
     }
 
-    /** Focus Five: weights, named broker views and daily performance vs indices (adviser login only). */
-    @RequestMapping(value = "/adviser/focusfiveconsensus", method = RequestMethod.GET)
-    public String getFocusFiveConsensus(Model model, @AuthenticationPrincipal UserDetails userDetails) {
-        model.addAttribute("title", "Focus Five Consensus");
+    /** Orders that bring each client of a composite in line with its model portfolio, plus a model playground. */
+    @RequestMapping(value = "/adviser/generatetransactions", method = RequestMethod.GET)
+    public String generateTransactions(Model model, @AuthenticationPrincipal UserDetails userDetails) {
+        model.addAttribute("title", "Generate Transactions");
+        model.addAttribute("mode", "weights");
         model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
-        return "adviser/focusfiveconsensus";
+        return "adviser/generatetransactions";
+    }
+
+    /** Same page in trades mode: change the model by trades (sell x% of A, buy B with the proceeds) and see the orders. */
+    @RequestMapping(value = "/adviser/whatiftrades", method = RequestMethod.GET)
+    public String whatIfTrades(Model model, @AuthenticationPrincipal UserDetails userDetails) {
+        model.addAttribute("title", "What-if Trades");
+        model.addAttribute("mode", "trades");
+        model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
+        return "adviser/generatetransactions";
+    }
+
+    /** A composite's model portfolio: performance vs indices since inception, holdings, consensus and broker views. */
+    @RequestMapping(value = "/adviser/modelperformance", method = RequestMethod.GET)
+    public String getModelPerformance(Model model, @AuthenticationPrincipal UserDetails userDetails) {
+        model.addAttribute("title", "Model Portfolio Performance");
+        model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
+        return "adviser/modelperformance";
+    }
+
+    /** Old address of the page above, from when it showed Focus Five only. */
+    @RequestMapping(value = "/adviser/focusfiveconsensus", method = RequestMethod.GET)
+    public String getFocusFiveConsensus() {
+        return "redirect:/adviser/modelperformance";
     }
 
     @RequestMapping(value = "/adviser/generateallpdfreports", method = RequestMethod.POST)

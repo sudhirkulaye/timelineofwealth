@@ -1,12 +1,12 @@
 /*
- * /adviser/focusfiveconsensus: Focus Five weights, named broker views and daily performance against the indices,
- * from /adviser/api/getfocusfiveconsensus (adviser login only).
+ * /adviser/modelperformance: a composite's model portfolio. Daily performance against the indices since inception,
+ * weights, consensus and named broker views, from /adviser/api/getmodelperformance/{compositeid} (adviser login only).
  */
 (function () {
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
     var T = window.CsTable, pct = T.pct, esc = T.esc;
-    var D = null, months = 12;
+    var D = null, months = 1200;
 
     function tile(label, value, sub) {
         return '<div class="tw-tile"><div class="tl">' + esc(label) + '</div><div class="tv">' + value + '</div>' +
@@ -36,7 +36,7 @@
         var perf = D.performance || {}, rows = (perf.returns || []).slice(), w = perf.windows || [];
         var ff = rows[0], nifty = rows.filter(function (r) { return r.name === 'NIFTY'; })[0];
         if (ff && nifty) {
-            var diff = { name: 'Focus Five minus NIFTY' };
+            var diff = { name: D.name + ' minus NIFTY' };
             w.forEach(function (k) { diff[k] = T.isNum(ff[k]) && T.isNum(nifty[k]) ? ff[k] - nifty[k] : null; });
             rows.push(diff);
         }
@@ -45,12 +45,12 @@
             var v = r[k];
             if (!T.isNum(v)) return '';
             var cls = '';
-            if (/minus/.test(r.name)) cls = v > 0 ? 'tw-pos' : v < 0 ? 'tw-neg' : '';
+            if (/ minus NIFTY$/.test(r.name)) cls = v > 0 ? 'tw-pos' : v < 0 ? 'tw-neg' : '';
             else if (r.name !== 'NIFTY' && nifty && T.isNum(nifty[k])) cls = v > nifty[k] ? 'tw-pos' : v < nifty[k] ? 'tw-neg' : '';
             var txt = pct(v);
             return cls ? '<span class="' + cls + '" style="font-weight:600">' + txt + '</span>' : txt;
         }
-        T.render('ff-returns', rows, [{ key: 'name', label: '', left: true, html: function (r) { return r.name === 'Focus Five' || /minus/.test(r.name) ? '<b>' + esc(r.name) + '</b>' : esc(r.name); } }]
+        T.render('ff-returns', rows, [{ key: 'name', label: '', left: true, html: function (r) { return r.name === D.name || / minus NIFTY$/.test(r.name) ? '<b>' + esc(r.name) + '</b>' : esc(r.name); } }]
             .concat(w.map(function (k) { return { key: k, label: k, html: function (r) { return vsNifty(r, k); }, value: function (r) { return r[k]; } }; })), { sort: null });
     }
 
@@ -122,15 +122,54 @@
         }).map(broker)), { sort: 'weight', desc: true });
     }
 
-    fetch('/adviser/api/getfocusfiveconsensus', { credentials: 'same-origin' })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (data) {
-            D = data;
-            $('ff-asof').textContent = 'Consensus as of ' + T.day(D.asOf);
-            $('ff-pricedate').textContent = 'Prices as of ' + T.day((D.performance || {}).end || D.priceDate);
-            tiles(); returnsTable(); chart(); holdings();
+    function getJson(url) {
+        return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    }
+    function clear() {
+        ['ff-returns', 'ff-chart', 'ff-holdings'].forEach(function (id) { $(id).innerHTML = ''; });
+        $('ff-asof').textContent = ''; $('ff-pricedate').textContent = '';
+    }
+    function load(compositeid) {
+        clear();
+        $('ff-tiles').innerHTML = '<p class="cs-note">Loading...</p>';
+        getJson('/adviser/api/getmodelperformance/' + compositeid)
+            .then(function (data) {
+                D = data;
+                Array.prototype.forEach.call(document.querySelectorAll('.ff-name'), function (e) { e.textContent = D.name; });
+                $('ff-asof').textContent = 'Consensus as of ' + T.day(D.asOf);
+                $('ff-pricedate').textContent = 'Prices as of ' + T.day((D.performance || {}).end || D.priceDate);
+                tiles();
+                if (!(D.performance || {}).dates) {
+                    $('ff-returns').innerHTML = '<p class="cs-note">No daily value history yet for this model portfolio (it builds up with each EOD run).</p>';
+                } else { returnsTable(); chart(); }
+                holdings();
+            })
+            .catch(function () {
+                $('ff-tiles').innerHTML = '<p class="cs-note">Could not load this model portfolio (are you signed in as the adviser?).</p>';
+            });
+    }
+
+    // composites with an active model portfolio; the last one chosen is remembered for this browser tab
+    getJson('/adviser/api/getmodelportfolios')
+        .then(function (models) {
+            var list = (models || []).filter(function (m) { return m.modelStatus === 'Active'; });
+            var sel = $('ff-composite');
+            sel.innerHTML = list.map(function (m) {
+                return '<option value="' + m.compositeid + '">' + esc(m.name) + '</option>';
+            }).join('');
+            if (!list.length) {
+                $('ff-tiles').innerHTML = '<p class="cs-note">No composite has an active model portfolio yet.</p>';
+                return;
+            }
+            var saved = sessionStorage.getItem('modelperformance.compositeid');
+            if (saved && list.some(function (m) { return String(m.compositeid) === saved; })) sel.value = saved;
+            sel.addEventListener('change', function () {
+                sessionStorage.setItem('modelperformance.compositeid', sel.value);
+                load(sel.value);
+            });
+            load(sel.value);
         })
         .catch(function () {
-            $('ff-tiles').innerHTML = '<p class="cs-note">Could not load the Focus Five data (are you signed in as the adviser?).</p>';
+            $('ff-tiles').innerHTML = '<p class="cs-note">Could not load the composites (are you signed in as the adviser?).</p>';
         });
 })();
