@@ -52,14 +52,23 @@ public class PmsSqlScriptService {
      */
     @Transactional
     public String applyAndSave(String fileTag, String heading, List<String> statements) {
+        return applyAndSave(fileTag, heading, statements, java.util.Collections.emptyList());
+    }
+
+    /**
+     * Same, plus SELECT checks written after COMMIT in the file only (not run here), e.g. to show on the other
+     * laptop that an id the INSERT IGNORE used was free there.
+     */
+    @Transactional
+    public String applyAndSave(String fileTag, String heading, List<String> statements, List<String> fileChecks) {
         for (String sql : statements) {
             int rows = entityManager.createNativeQuery(sql).executeUpdate();
             logger.info("PMS SQL ({} rows): {}", rows, sql);
         }
-        return save(fileTag, heading, statements);
+        return save(fileTag, heading, statements, fileChecks);
     }
 
-    private String save(String fileTag, String heading, List<String> statements) {
+    private String save(String fileTag, String heading, List<String> statements, List<String> fileChecks) {
         Date now = new Date();
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(now);
         String safeTag = fileTag.replaceAll("[^A-Za-z0-9_-]", "_");
@@ -76,6 +85,10 @@ public class PmsSqlScriptService {
             sb.append(sql).append(";\r\n");
         }
         sb.append("COMMIT;\r\n");
+        if (!fileChecks.isEmpty()) sb.append("-- Checks: each result should start with OK\r\n");
+        for (String sql : fileChecks) {
+            sb.append(sql).append(";\r\n");
+        }
 
         try {
             Files.createDirectories(file.getParent());

@@ -276,7 +276,7 @@ module.controller('GenerateTransactionsController', function($scope, $http, $tim
         angular.forEach(lines, function (l) { if (l.order && l.order.side == 'SELL') orders.push(l); });
         angular.forEach(liquid, function (l) { if (l.order) { orders.push(l); lines.push(l); } });
         angular.forEach(lines, function (l) { if (l.order && l.order.side == 'BUY') orders.push(l); });
-        orders = orders.map(function (l) { return {side: l.order.side, qty: l.order.qty, name: l.name, value: l.order.value}; });
+        orders = orders.map(function (l) { return {side: l.order.side, qty: l.order.qty, ticker: l.ticker, name: l.name, value: l.order.value}; });
 
         var cash = s.cash + liquidValue;
         return {total: s.total, cash: cash, cashWeight: s.total ? cash / s.total * 100 : 0,
@@ -454,7 +454,7 @@ module.controller('GenerateTransactionsController', function($scope, $http, $tim
         angular.forEach(lines, function (l) {
             if (l.cashLike) return;
             maxDrift = Math.max(maxDrift, Math.abs(l.weight - l.target));
-            if (l.order) orders.push({side: l.order.side, qty: l.order.qty, name: l.name, value: l.order.value});
+            if (l.order) orders.push({side: l.order.side, qty: l.order.qty, ticker: l.ticker, name: l.name, value: l.order.value});
         });
         orders.sort(function (a, b) { return a.side == b.side ? b.value - a.value : (a.side == 'SELL' ? -1 : 1); });
         lines.sort(function (a, b) {

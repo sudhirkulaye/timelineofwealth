@@ -5,7 +5,6 @@ import com.timelineofwealth.entities.Composite;
 import com.timelineofwealth.entities.User;
 import com.timelineofwealth.service.AdviserService;
 import com.timelineofwealth.service.CommonService;
-import com.timelineofwealth.service.GeneratePDFReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,6 +79,80 @@ public class AdviserRestApi {
         }
     }
 
+    @Autowired
+    private com.timelineofwealth.service.ModelDecisionService modelDecisionService;
+
+    /** Past buys and sells of a composite's model portfolio, with the stock's move afterwards against an index. */
+    @RequestMapping(value = "/getmodeldecisions/{compositeid}", method = RequestMethod.GET)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getModelDecisions(
+            @PathVariable long compositeid,
+            @org.springframework.web.bind.annotation.RequestParam(value = "index", defaultValue = "NIFTY") String index) {
+        try {
+            com.timelineofwealth.entities.Composite c = adviserService.getOwnComposite(loggedInEmail(), compositeid);
+            java.util.Map<String, Object> out = modelDecisionService.decisions(c.getAdviserMemberid(), c.getPortfolioid(), index);
+            out.put("composite", c.getName());
+            return org.springframework.http.ResponseEntity.ok(out);
+        } catch (IllegalArgumentException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
+    }
+
+    @Autowired
+    private com.timelineofwealth.service.PmsCashflowService pmsCashflowService;
+
+    /** Cash In / Out page: every active portfolio with its cash flows and days that look like a missed flow. */
+    @RequestMapping(value = "/getcashflows", method = RequestMethod.GET)
+    public java.util.Map<String, Object> getCashflows(
+            @org.springframework.web.bind.annotation.RequestParam(value = "threshold", required = false) Double threshold) {
+        return pmsCashflowService.overview(loggedInEmail(), threshold);
+    }
+
+    /** {memberid, portfolioid, date, type IN|OUT, amount, description}: local DB plus a SQL file for the other laptop. */
+    @RequestMapping(value = "/addcashflow", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> addCashflow(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> pmsCashflowService.addFlow(loggedInEmail(),
+                Long.parseLong(String.valueOf(body.get("memberid")).trim()),
+                Integer.parseInt(String.valueOf(body.get("portfolioid")).trim()),
+                body.get("date"), body.get("type"), body.get("amount"), body.get("description")));
+    }
+
+    /** {memberid, portfolioid, date}: removes a wrongly entered cash flow. */
+    @RequestMapping(value = "/deletecashflow", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> deleteCashflow(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> pmsCashflowService.deleteFlow(loggedInEmail(),
+                Long.parseLong(String.valueOf(body.get("memberid")).trim()),
+                Integer.parseInt(String.valueOf(body.get("portfolioid")).trim()),
+                body.get("date")));
+    }
+
+    @Autowired
+    private com.timelineofwealth.service.PmsClientService pmsClientService;
+
+    /** New client / portfolio page: composites, existing clients, next member id. */
+    @RequestMapping(value = "/getclientsetup", method = RequestMethod.GET)
+    public java.util.Map<String, Object> getClientSetup() {
+        return pmsClientService.setup(loggedInEmail());
+    }
+
+    /** New client (login, member, MOSL code), optionally with a first portfolio. */
+    @RequestMapping(value = "/createclient", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> createClient(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> pmsClientService.createClient(loggedInEmail(), body));
+    }
+
+    /** New portfolio for an existing client, linked to a composite. */
+    @RequestMapping(value = "/createportfolio", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> createPortfolio(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> pmsClientService.createPortfolio(loggedInEmail(), body));
+    }
+
+    /** PDF page: composites, each with its model portfolio and its clients' active portfolios. */
+    @RequestMapping(value = "/getpdfportfolios", method = RequestMethod.GET)
+    public List<java.util.Map<String, Object>> getPdfPortfolios() {
+        return adviserService.getPdfPortfolios(loggedInEmail());
+    }
+
     /** Model and active client portfolios of one composite, for the Generate Transactions page. */
     @RequestMapping(value = "/getrebalancedata/{compositeid}", method = RequestMethod.GET)
     public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getRebalanceData(
@@ -111,7 +184,7 @@ public class AdviserRestApi {
     }
 
     @org.springframework.beans.factory.annotation.Value(
-            "${pms.transactions.file:C:\\MyDocuments\\03Business\\02workspace\\JupyterProjects\\EmailAutomation\\transactions.txt}")
+            "${pms.transactions.file:C:\\MyDocuments\\03Business\\06ClientData\\PMS\\transactions.txt}")
     private String transactionsFile;
 
     @RequestMapping(value = "/getbenchmarks", method = RequestMethod.GET)

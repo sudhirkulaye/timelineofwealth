@@ -13,11 +13,11 @@
 <!--Angular custom filter (for group by) JS-->
 <script src="../../static/custom/angular-filter.js" th:src="@{/custom/angular-filter.js}"></script>
 <!-- custom angular script -->
-<script type="text/javascript" src="../../static/custom/adviser/generatetransactions.js" th:src="@{/custom/adviser/generatetransactions.js(v=20261219b)}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/generatetransactions.js" th:src="@{/custom/adviser/generatetransactions.js(v=20261219c)}"></script>
 <style>
-    .gt-buy { color: #1a7f37; font-weight: bold; }
-    .gt-sell { color: #c0392b; font-weight: bold; }
-    .gt-small { color: #999; }
+    .gt-buy { color: var(--pos); font-weight: bold; }
+    .gt-sell { color: var(--neg); font-weight: bold; }
+    .gt-small { color: var(--muted); }
     .gt-num { text-align: right; }
     .gt-settings input { width: 90px; display: inline-block; }
     .gt-text { font-family: Consolas, monospace; font-size: 12px; width: 100%; }
@@ -115,7 +115,7 @@
                                 </tr>
                                 <tr ng-repeat="t in trades">
                                     <td ng-class="t.side == 'BUY' ? 'gt-buy' : 'gt-sell'">{{t.side}}</td>
-                                    <td>{{t.name}} <small class="text-muted">{{t.ticker}}</small></td>
+                                    <td><a ng-if="t.ticker" ng-href="/public/stockanalysis/{{t.ticker}}" target="_blank" rel="noopener">{{t.name}}</a><span ng-if="!t.ticker">{{t.name}}</span> <small class="text-muted">{{t.ticker}}</small></td>
                                     <td>{{basisLabel(t)}} <span class="text-warning" ng-show="t.note">({{t.note}})</span></td>
                                     <td class="gt-num">{{t.qty | number:0}}</td>
                                     <td class="gt-num">{{t.price | number:2}}</td>
@@ -158,7 +158,7 @@
                                 </thead>
                                 <tbody>
                                 <tr ng-repeat="t in targets">
-                                    <td>{{t.name}} <small class="text-muted">{{t.ticker}}</small></td>
+                                    <td><a ng-if="t.ticker" ng-href="/public/stockanalysis/{{t.ticker}}" target="_blank" rel="noopener">{{t.name}}</a><span ng-if="!t.ticker">{{t.name}}</span> <small class="text-muted">{{t.ticker}}</small></td>
                                     <td class="gt-num">{{t.price | number:2}}</td>
                                     <td class="gt-num">{{t.modelQty | number:0}}</td>
                                     <td class="gt-num" ng-show="mode == 'trades'" ng-class="{'gt-buy': t.newQty > t.modelQty, 'gt-sell': t.newQty < t.modelQty}">{{t.newQty | number:0}}</td>
@@ -198,7 +198,7 @@
                                     <tr ng-repeat="o in modelOrders">
                                         <td ng-class="o.side == 'BUY' ? 'gt-buy' : 'gt-sell'">{{o.side}}</td>
                                         <td class="gt-num">{{o.qty | number:0}}</td>
-                                        <td>{{o.name}}</td>
+                                        <td><a ng-if="o.ticker" ng-href="/public/stockanalysis/{{o.ticker}}" target="_blank" rel="noopener">{{o.name}}</a><span ng-if="!o.ticker">{{o.name}}</span></td>
                                         <td class="gt-num">≈ ₹{{o.value | number:0}}</td>
                                     </tr>
                                 </table>
@@ -247,7 +247,7 @@
                                 <tr ng-show="r.open">
                                     <td></td>
                                     <td colspan="8">
-                                        <table class="table table-condensed" style="background:#fafafa">
+                                        <table class="table table-condensed" style="background:var(--surface2);color:var(--ink)">
                                             <tr>
                                                 <th>Security</th>
                                                 <th class="gt-num">Qty</th>
@@ -257,7 +257,7 @@
                                                 <th>Order</th>
                                             </tr>
                                             <tr ng-repeat="l in r.lines">
-                                                <td>{{l.name}}</td>
+                                                <td><a ng-if="l.ticker" ng-href="/public/stockanalysis/{{l.ticker}}" target="_blank" rel="noopener">{{l.name}}</a><span ng-if="!l.ticker">{{l.name}}</span></td>
                                                 <td class="gt-num">{{l.qty | number:0}}</td>
                                                 <td class="gt-num">{{l.value | number:0}}</td>
                                                 <td class="gt-num">{{l.weight | number:2}}</td>
@@ -296,7 +296,7 @@
                             <br />
                             <button type="button" class="btn btn-sm btn-default" ng-click="copyText()">Copy</button>
                             <button type="button" class="btn btn-sm btn-primary" ng-click="saveText()" ng-disabled="!instructionText">
-                                Save to transactions.txt</button>
+                                Save to transactions.txt</button> <small class="text-muted">(06ClientData\PMS, read by 1_TransactionEmailDrafts.bat)</small>
                             <span class="text-muted">then run 1_TransactionEmailDrafts.bat to create the Gmail drafts</span>
                             <div class="alert alert-success" ng-show="saveMessage" style="margin-top:8px">{{saveMessage}}</div>
                         </div>

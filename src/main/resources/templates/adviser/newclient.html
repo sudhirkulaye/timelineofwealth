@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md" ng-app="NewClientManagement" ng-controller="NewClientController">
+<script src="../../static/vendors/angular/angular.min.js" th:src="@{/vendors/angular/angular.min.js}"></script>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/newclient.js?v=20261219" th:src="@{/custom/adviser/newclient.js?v=20261219}"></script>
+<style>
+    /* theme.css variables, so the page reads in light and dark mode */
+    .nc-form label { display: block; font-weight: 600; margin: 8px 0 3px; color: var(--accent); font-size: 12px; }
+    .nc-form .form-control { max-width: 320px; background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .nc-sub { border-left: 4px solid #8cc739; background: var(--surface2); color: var(--ink); padding: 8px 12px; margin-top: 12px; }
+</style>
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/advisersidebarmenu :: common-advisersidebarmenu" />
+        <div th:replace="fragments/usertopnavigation :: common-usertopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="row">
+                <div class="col-md-12"><br />
+                    <div class="alert alert-success" ng-show="message">{{message}}</div>
+                    <div class="alert alert-danger" ng-show="error">{{error}}</div>
+                </div>
+
+                <div class="col-md-6 col-sm-12">
+                    <div class="x_panel">
+                        <div class="x_title"><h2>New client</h2><div class="clearfix"></div></div>
+                        <div class="x_content nc-form">
+                            <p class="text-muted">Creates the client's login record (clients cannot sign in), the member, the MOSL code and the link to you.
+                                A family member with their own MOSL account: use the same email and choose the relationship.
+                                Member id will be <b>{{setup.nextMemberid}}</b>.</p>
+                            <form ng-submit="createClient()">
+                                <label>Email (family login)</label>
+                                <input type="email" class="form-control input-sm" ng-model="c.email" required="required" />
+                                <label>First name</label>
+                                <input type="text" class="form-control input-sm" ng-model="c.firstName" maxlength="50" required="required" />
+                                <label>Last name</label>
+                                <input type="text" class="form-control input-sm" ng-model="c.lastName" maxlength="50" required="required" />
+                                <label>Gender</label>
+                                <select class="form-control input-sm" ng-model="c.gender" required="required">
+                                    <option value="M">Male (Mr.)</option><option value="F">Female (Ms.)</option><option value="O">Other</option>
+                                </select>
+                                <label>Relationship to the login</label>
+                                <select class="form-control input-sm" ng-model="c.relationship">
+                                    <option>Self</option><option>Spouse</option><option>Son</option><option>Daughter</option>
+                                    <option>Father</option><option>Mother</option><option>Other</option>
+                                </select>
+                                <label>Mobile</label>
+                                <input type="text" class="form-control input-sm" ng-model="c.cellno" maxlength="20" />
+                                <label>Birth date (optional)</label>
+                                <input type="date" class="form-control input-sm" ng-model="c.birthDate" />
+                                <label>MOSL code</label>
+                                <input type="text" class="form-control input-sm" ng-model="c.moslCode" maxlength="20" required="required" placeholder="e.g. H20405" />
+
+                                <div class="nc-sub">
+                                    <label style="margin-top:0"><input type="checkbox" ng-model="c.withPortfolio" /> Also open the first portfolio</label>
+                                    <div ng-show="c.withPortfolio">
+                                        <label>Composite</label>
+                                        <select class="form-control input-sm" ng-model="c.compositeid"
+                                                ng-options="x.compositeid as x.name for x in setup.composites"></select>
+                                        <label>Start date</label>
+                                        <input type="date" class="form-control input-sm" ng-model="c.startDate" />
+                                        <label>Starting cash (₹)</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="c.startingCash" />
+                                    </div>
+                                </div>
+                                <br />
+                                <button type="submit" class="btn btn-success" ng-disabled="busy">Create client</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6 col-sm-12">
+                    <div class="x_panel">
+                        <div class="x_title"><h2>New portfolio for an existing client</h2><div class="clearfix"></div></div>
+                        <div class="x_content nc-form">
+                            <p class="text-muted">Opens the next portfolio number for the client, linked to a composite, with MOSL cash and the starting cash as its first money in.</p>
+                            <form ng-submit="createPortfolio()">
+                                <label>Client</label>
+                                <select class="form-control input-sm" ng-model="p.memberid" required="required"
+                                        ng-options="x.memberid as (x.name + ' · ' + (x.moslCode || 'no MOSL code') + ' · ' + x.activePortfolios + ' active') for x in setup.clients"></select>
+                                <p class="text-muted" ng-show="chosenClient()">This will be portfolio <b>{{chosenClient().nextPortfolioid}}</b> of member {{chosenClient().memberid}}.</p>
+                                <label>Composite</label>
+                                <select class="form-control input-sm" ng-model="p.compositeid" required="required"
+                                        ng-options="x.compositeid as x.name for x in setup.composites"></select>
+                                <label>Start date</label>
+                                <input type="date" class="form-control input-sm" ng-model="p.startDate" required="required" />
+                                <label>Starting cash (₹)</label>
+                                <input type="number" step="any" min="0" class="form-control input-sm" ng-model="p.startingCash" required="required" />
+                                <br />
+                                <button type="submit" class="btn btn-success" ng-disabled="busy">Create portfolio</button>
+                            </form>
+                            <p class="text-muted" style="margin-top:12px">After this: upload the client's MOSL transactions and cash as usual during EOD; money added later goes in Cash In / Out.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+</body>
+</html>

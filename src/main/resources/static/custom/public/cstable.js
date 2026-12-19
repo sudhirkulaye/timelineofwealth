@@ -91,13 +91,13 @@
     }
 
     function stock(r) {
-        return '<a href="/public/stockanalysis/' + encodeURIComponent(r.ticker) + '" target="_blank">' + esc(r.name || r.ticker) + '</a>' +
+        return '<a href="/public/stockanalysis/' + encodeURIComponent(r.ticker) + '" target="_blank" rel="noopener">' + esc(r.name || r.ticker) + '</a>' +
             (r.name && r.name !== r.ticker ? ' <span class="sub">' + esc(r.ticker) + '</span>' : '');
     }
 
     /** ticker in bold with the company name below and an F&O badge, as on the weekly dashboard */
     function stock2(r) {
-        return '<a class="cs-tk" href="/public/stockanalysis/' + encodeURIComponent(r.ticker) + '" target="_blank">' + esc(r.ticker) + '</a>' +
+        return '<a class="cs-tk" href="/public/stockanalysis/' + encodeURIComponent(r.ticker) + '" target="_blank" rel="noopener">' + esc(r.ticker) + '</a>' +
             (r.fno ? ' <span class="cs-badge" title="Available for F&amp;O trading on NSE">F&amp;O</span>' : '') +
             (r.name && r.name !== r.ticker ? '<div class="sub">' + esc(r.name) + '</div>' : '');
     }

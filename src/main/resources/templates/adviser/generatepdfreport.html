@@ -13,7 +13,7 @@
 <!--Angular custom filter (for group by) JS-->
 <script src="../../static/custom/angular-filter.js" th:src="@{/custom/angular-filter.js}"></script>
 <!-- custom angular script -->
-<script type="text/javascript" src="../../static/custom/adviser/generatepdfreport.js" th:src="@{/custom/adviser/generatepdfreport.js}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/generatepdfreport.js?v=20261219c" th:src="@{/custom/adviser/generatepdfreport.js?v=20261219c}"></script>
 <div class="container body">
     <div class="main_container">
         <!-- sidebar menu -->
@@ -31,54 +31,90 @@
                     <br />
                     <div class="x_panel">
                         <div class="x_title">
-                            <h1>List of Clients having PMS</h1>
+                            <h2>Portfolio statements (PDF)</h2>
                             <div class="clearfix"></div>
                         </div>
                         <div class="x_content">
-                            <h2>Download And Save All Reports on the Server</h2>
-                            <div  class="col-md-1 col-xs-12">
-                                <form method="POST" action="/adviser/generateallpdfreports" enctype="multipart/form-data" >
-                                    <input class="btn btn-lg btn-success btn-block" type="submit" value="Submit" />
-                                </form>
+                            <p>One PDF per portfolio. <b>Download</b> builds one statement and sends it to your browser.
+                                <b>Save all to the month-end folder</b> builds every model and client portfolio below and saves them in
+                                ClientReports\yyyy\yyyymmdd for the email drafter.</p>
+                            <button type="button" class="btn btn-success" ng-disabled="saving" ng-click="saveAll()">
+                                <i class="fa fa-file-pdf-o"></i> {{saving ? 'Saving ' + totalPortfolios() + ' statements...' : 'Save all to the month-end folder (' + totalPortfolios() + ')'}}
+                            </button>
+                            <div class="alert alert-danger" ng-show="saveError" style="margin-top:10px">{{saveError}}</div>
+                            <div ng-show="saveResult" style="margin-top:10px">
+                                <div class="alert" ng-class="saveFailures() ? 'alert-warning' : 'alert-success'">
+                                    Saved {{saveResult.saved}} of {{saveResult.results.length}} statements in <b>{{saveResult.folder}}</b>.
+                                    <span ng-show="saveFailures()">{{saveFailures()}} failed, listed below.</span>
+                                    <a href="" ng-click="showFiles = !showFiles">{{showFiles ? 'Hide' : 'Show'}} files</a>
+                                </div>
+                                <table class="table table-condensed" ng-show="showFiles || saveFailures()">
+                                    <tr ng-repeat="r in saveResult.results" ng-show="showFiles || r.error">
+                                        <td>{{r.composite}}</td><td>{{r.name}}</td><td>{{r.moslCode}}</td>
+                                        <td ng-class="r.error ? 'text-danger' : ''">{{r.error ? 'Failed: ' + r.error : r.file}}</td>
+                                    </tr>
+                                </table>
                             </div>
+                            <div class="alert alert-success" ng-show="closeMessage" style="margin-top:10px">{{closeMessage}}</div>
+                            <div class="alert alert-danger" ng-show="closeError" style="margin-top:10px">{{closeError}}</div>
+                        </div>
+                    </div>
+
+                    <div class="x_panel" ng-repeat="g in groups">
+                        <div class="x_title">
+                            <h2>{{g.name}} <small>{{g.description}}</small></h2>
+                            <span class="pull-right text-muted" style="margin-top:8px">{{g.rows.length}} client portfolio{{g.rows.length == 1 ? '' : 's'}}</span>
+                            <div class="clearfix"></div>
                         </div>
                         <div class="x_content">
-                            <div class="alert alert-success" ng-show="closeMessage">{{closeMessage}}</div>
-                            <div class="alert alert-danger" ng-show="closeError">{{closeError}}</div>
                             <div class="table-responsive">
                                 <table class="table table-hover">
                                     <thead>
                                     <tr>
-                                        <!--<th>Client ID</th>-->
-                                        <th>Member ID</th>
-                                        <th>Member Name</th>
-                                        <!--<th>Relationship</th>-->
-                                        <th>MOSL Code</th>
-                                        <th>Download PDF</th>
-                                        <th>Close Client</th>
+                                        <th>Client</th>
+                                        <th>MOSL code</th>
+                                        <th>Member / folio</th>
+                                        <th>Since</th>
+                                        <th class="text-right">Net investment</th>
+                                        <th class="text-right">Value</th>
+                                        <th>Statement</th>
+                                        <th>Close client</th>
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    <tr ng-repeat="client in clients ">
-                                        <!--<td>{{ client.userid }}</td>-->
-                                        <td>{{ client.memberid }}</td>
-                                        <td>{{client.memberName}}</td>
-                                        <!--<td>{{client.relationship}}</td>-->
-                                        <!--<td> <img th:href="@{'/adviser/api/generatepmspdf/{{client.memberid}}/'}"><img src="../../static/images/pdf-download.png"  th:src="@{/images/pdf-download.png}" /> </a> </td>-->
-                                        <td>{{client.moslCode}}</td>
-                                        <td> <a th:href="@{'generatepmspdf/{{client.memberid}}/'}"> <i class="fa fa-download"></i> </a> </td>
+                                    <tr ng-if="g.model" class="info">
+                                        <td><b>Model portfolio</b></td>
+                                        <td></td>
+                                        <td>{{g.model.memberid}} / {{g.model.portfolioid}}</td>
+                                        <td>{{g.model.startDate}}</td>
+                                        <td class="text-right">{{g.model.netInvestment | number:0}}</td>
+                                        <td class="text-right">{{g.model.marketValue | number:0}}</td>
+                                        <td><a class="btn btn-xs btn-primary" ng-href="/adviser/portfoliopdf/{{g.model.memberid}}/{{g.model.portfolioid}}">
+                                            <i class="fa fa-download"></i> Download</a></td>
+                                        <td></td>
+                                    </tr>
+                                    <tr ng-repeat="r in g.rows">
+                                        <td>{{r.name}}</td>
+                                        <td>{{r.moslCode}}</td>
+                                        <td>{{r.memberid}} / {{r.portfolioid}}</td>
+                                        <td>{{r.startDate}}</td>
+                                        <td class="text-right">{{r.netInvestment | number:0}}</td>
+                                        <td class="text-right">{{r.marketValue | number:0}}</td>
+                                        <td><a class="btn btn-xs btn-primary" ng-href="/adviser/portfoliopdf/{{r.memberid}}/{{r.portfolioid}}">
+                                            <i class="fa fa-download"></i> Download</a></td>
                                         <td>
-                                            <button type="button" class="btn btn-xs btn-default" ng-hide="closing.memberid == client.memberid"
-                                                    ng-click="startClose(client)">Close</button>
-                                            <span ng-show="closing.memberid == client.memberid">
+                                            <button type="button" class="btn btn-xs btn-default" ng-hide="closing.memberid == r.memberid"
+                                                    ng-click="startClose(r)">Close</button>
+                                            <span ng-show="closing.memberid == r.memberid && closing.portfolioid == r.portfolioid">
                                                 Close on <input type="date" ng-model="closing.date" />
                                                 <small class="text-danger">All active portfolios of this client will be marked Closed (nothing is deleted).</small>
                                                 <button type="button" class="btn btn-xs btn-danger" ng-disabled="closing.busy"
-                                                        ng-click="confirmClose(client)">Confirm close</button>
+                                                        ng-click="confirmClose(r)">Confirm close</button>
                                                 <button type="button" class="btn btn-xs btn-default" ng-click="cancelClose()">Cancel</button>
                                             </span>
                                         </td>
                                     </tr>
+                                    <tr ng-if="!g.rows.length"><td colspan="8" class="text-muted">No client portfolios linked yet.</td></tr>
                                     </tbody>
                                 </table>
                             </div>

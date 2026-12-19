@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md" ng-app="CashflowManagement" ng-controller="CashflowController">
+<script src="../../static/vendors/angular/angular.min.js" th:src="@{/vendors/angular/angular.min.js}"></script>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/cashflows.js?v=20261219b" th:src="@{/custom/adviser/cashflows.js?v=20261219b}"></script>
+<style>
+    /* theme.css variables, so the page reads in light and dark mode */
+    .cf-in { color: var(--pos); font-weight: 600; }
+    .cf-out { color: var(--neg); font-weight: 600; }
+    .cf-open > td { background: var(--accent-soft) !important; color: var(--ink); }
+    .cf-detail { background: var(--surface2) !important; color: var(--ink); border-left: 4px solid #8cc739; padding: 12px 14px; }
+    .cf-detail .table, .cf-detail .table td, .cf-detail .table th { background: transparent !important; color: var(--ink); border-color: var(--grid); }
+    .cf-detail .text-muted { color: var(--muted) !important; }
+    .cf-detail .form-control { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .cf-detail h4 { color: var(--accent); font-size: 13px; text-transform: uppercase; margin: 6px 0 8px; }
+    .cf-detail tr.cf-flag td { background: rgba(217, 148, 0, .16) !important; }
+    .cf-badge { background: #d99400; color: #fff; border-radius: 9px; padding: 1px 7px; font-size: 11px; }
+</style>
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/advisersidebarmenu :: common-advisersidebarmenu" />
+        <div th:replace="fragments/usertopnavigation :: common-usertopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="row">
+                <div class="col-md-12 col-sm-12 col-xs-12">
+                    <br />
+                    <div class="x_panel">
+                        <div class="x_title">
+                            <h2>Cash In / Out <small>money added to or taken out of each portfolio</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <p>A missed withdrawal shows up as a sudden fall in the portfolio's value and pulls its returns down; a missed top-up does the opposite.
+                                Saving writes the local database and a SQL file to run in Workbench on the other laptop. Returns update at the next EOD.
+                                MOSL cash itself is not changed here: every EOD takes it from MOSL's cash balance.</p>
+                            <p><b>Processing date:</b> {{data.processingDate}} &nbsp;
+                                <span class="cf-badge" ng-show="data.flagged">{{data.flagged}}</span>
+                                <span ng-show="data.flagged"> day{{data.flagged == 1 ? '' : 's'}} to look at.</span>
+                                <span class="text-muted">{{data.rule}}</span></p>
+                            <form class="form-inline" ng-submit="reload()" style="margin-bottom:8px">
+                                Flag a day when the value moved at least
+                                <input type="number" step="any" min="1" max="90" class="form-control input-sm" style="width:70px" ng-model="threshold" />
+                                % more than NIFTY (money in or out) <button type="submit" class="btn btn-xs btn-default">Apply</button>
+                                <span class="text-muted">10-15% catches major cash in / out and leaves small payouts out.</span>
+                            </form>
+                            <label><input type="checkbox" ng-model="onlyFlagged" /> Only portfolios with days to look at</label>
+                            &nbsp; <input type="text" class="form-control input-sm" style="display:inline-block;width:220px" ng-model="search" placeholder="Search client or MOSL code" />
+                            <div class="alert alert-success" ng-show="message" style="margin-top:10px">{{message}}</div>
+                            <div class="alert alert-danger" ng-show="error" style="margin-top:10px">{{error}}</div>
+                            <p ng-show="loading" class="text-muted">Loading…</p>
+                        </div>
+                    </div>
+
+                    <div class="x_panel" ng-repeat="g in data.groups" ng-show="visible(g).length">
+                        <div class="x_title">
+                            <h2>{{g.name}} <small>{{g.description}}</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <table class="table table-hover">
+                                <thead>
+                                <tr><th>Client</th><th>MOSL code</th><th>Member / folio</th><th>Since</th>
+                                    <th class="text-right">Net investment</th><th class="text-right">Value</th>
+                                    <th class="text-right">Cash flows</th><th>To look at</th><th></th></tr>
+                                </thead>
+                                <tbody ng-repeat="r in visible(g)">
+                                <tr ng-class="isOpen(r) ? 'cf-open' : ''">
+                                    <td><b ng-show="r.model">Model portfolio</b><span ng-hide="r.model">{{r.name}}</span></td>
+                                    <td>{{r.moslCode}}</td>
+                                    <td>{{r.memberid}} / {{r.portfolioid}}</td>
+                                    <td>{{r.startDate}}</td>
+                                    <td class="text-right">{{r.netInvestment | number:0}}</td>
+                                    <td class="text-right">{{r.marketValue | number:0}}</td>
+                                    <td class="text-right">{{r.flows.length}}</td>
+                                    <td><span class="cf-badge" ng-show="r.flags.length">{{r.flags.length}}</span></td>
+                                    <td><button type="button" class="btn btn-xs" ng-class="isOpen(r) ? 'btn-default' : 'btn-primary'" ng-click="toggle(r)">
+                                        {{isOpen(r) ? 'Close' : 'Open'}}</button></td>
+                                </tr>
+                                <tr ng-if="isOpen(r)">
+                                    <td colspan="9" class="cf-detail">
+                                        <div class="row">
+                                            <div class="col-md-5">
+                                                <h4>Add money in or out</h4>
+                                                <form class="form-inline" ng-submit="save(r)">
+                                                    <p><input type="date" class="form-control input-sm" ng-model="form.date" required="required" />
+                                                        <select class="form-control input-sm" ng-model="form.type">
+                                                            <option value="IN">Money in</option>
+                                                            <option value="OUT">Money out</option>
+                                                        </select>
+                                                        <input type="number" step="any" min="0" class="form-control input-sm" style="width:130px" ng-model="form.amount" placeholder="Amount ₹" required="required" /></p>
+                                                    <p><input type="text" class="form-control input-sm" style="width:100%" ng-model="form.description" maxlength="200"
+                                                              placeholder="Description, e.g. Withdrawal by client" /></p>
+                                                    <button type="submit" class="btn btn-sm btn-success" ng-disabled="busy">Save</button>
+                                                    <span class="text-muted">The date needs a portfolio value (a trading day already processed) or today's processing date.</span>
+                                                </form>
+
+                                                <h4 ng-show="r.flags.length" style="margin-top:16px">Days to look at</h4>
+                                                <table class="table table-condensed" ng-show="r.flags.length">
+                                                    <tr><th>Date</th><th class="text-right">Value before → after</th><th class="text-right">Move</th><th class="text-right">NIFTY</th><th>Likely</th><th></th></tr>
+                                                    <tr ng-repeat="f in r.flags" class="cf-flag">
+                                                        <td>{{f.date}}</td>
+                                                        <td class="text-right">{{f.before | number:0}} → {{f.after | number:0}}</td>
+                                                        <td class="text-right" ng-class="f.move < 0 ? 'cf-out' : 'cf-in'">{{f.move | number:1}}%</td>
+                                                        <td class="text-right">{{f.nifty | number:1}}%</td>
+                                                        <td ng-class="f.type == 'IN' ? 'cf-in' : 'cf-out'">{{f.type == 'IN' ? 'in' : 'out'}} ≈ {{f.suggested | number:0}}</td>
+                                                        <td><button type="button" class="btn btn-xs btn-default" ng-click="useFlag(f)">Use</button></td>
+                                                    </tr>
+                                                </table>
+                                                <p class="text-muted" ng-show="r.flags.length">"Use" fills the form with the day and the gap to what NIFTY's move would give; check the real amount with MOSL before saving.
+                                                    The date given is the first day the value shows the change; a flow made before EOD on an earlier day belongs on that day.</p>
+                                            </div>
+                                            <div class="col-md-7">
+                                                <h4>Cash flows recorded</h4>
+                                                <table class="table table-condensed">
+                                                    <tr><th>Date</th><th>Type</th><th class="text-right">Amount</th><th>Description</th><th></th></tr>
+                                                    <tr ng-repeat="c in r.flows">
+                                                        <td>{{c.date}}</td>
+                                                        <td ng-class="c.type == 'IN' ? 'cf-in' : 'cf-out'">{{c.type == 'IN' ? 'In' : 'Out'}}</td>
+                                                        <td class="text-right">{{c.amount | number:0}}</td>
+                                                        <td>{{c.description}}</td>
+                                                        <td>
+                                                            <button type="button" class="btn btn-xs btn-default" ng-hide="$first || ui.removing == c.date" ng-click="ui.removing = c.date">Remove</button>
+                                                            <span ng-show="ui.removing == c.date">
+                                                                <button type="button" class="btn btn-xs btn-danger" ng-disabled="busy" ng-click="remove(r, c)">Confirm remove</button>
+                                                                <button type="button" class="btn btn-xs btn-default" ng-click="ui.removing = null">Cancel</button>
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                    <tr ng-if="!r.flows.length"><td colspan="5" class="text-muted">None.</td></tr>
+                                                </table>
+                                                <p class="text-muted">The first flow is where the returns start, so it cannot be removed here.</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+</body>
+</html>

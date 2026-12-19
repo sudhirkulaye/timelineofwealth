@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md">
+<link href="../../static/custom/public/consensus.css" th:href="@{/custom/public/consensus.css(v=20261124)}" rel="stylesheet" />
+<style>
+    /* theme.css variables, so the page reads in light and dark mode */
+    .dr-cell { display: inline-block; min-width: 64px; padding: 2px 6px; border-radius: 6px; }
+    .dr-good { background: rgba(22, 160, 112, .16); color: var(--pos); }
+    .dr-bad { background: rgba(192, 38, 45, .16); color: var(--neg); }
+    .dr-side { font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 4px; color: #fff; }
+    .dr-BUY { background: #16a070; }
+    .dr-SELL { background: #c0262d; }
+    .dr-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .dr-controls .form-control { background: var(--surface); color: var(--ink); border-color: var(--border); }
+</style>
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/advisersidebarmenu :: common-advisersidebarmenu" />
+        <div th:replace="fragments/usertopnavigation :: common-usertopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="tw-page">
+                <header class="tw-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+                    <div>
+                        <h1>Decision Review</h1>
+                        <p>Each buy and sell of the model portfolio, and how the stock moved <b>from that day</b>: 1 month after it, 3 months after, and so on, and from that day until today. For a sell: did the stock keep rising after you sold (sold too early)? For a buy: did it rise after you bought?</p>
+                    </div>
+                    <div class="dr-controls">
+                        <select id="dr-composite" class="form-control input-sm" style="width:auto"></select>
+                        <select id="dr-index" class="form-control input-sm" style="width:auto">
+                            <option value="NIFTY">vs NIFTY 50</option>
+                            <option value="NIFTY200">vs NIFTY 200</option>
+                            <option value="BSEMidCap">vs BSE MidCap</option>
+                            <option value="BSESmallCap">vs BSE SmallCap</option>
+                        </select>
+                        <span class="tw-chip" id="dr-asof"></span>
+                    </div>
+                </header>
+
+                <section class="tw-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                        <h3 class="cs-h">Decisions, newest first</h3>
+                        <div class="dr-controls">
+                            <div class="tw-seg" id="dr-side"><button type="button" data-v="ALL" class="on">All</button><button type="button" data-v="BUY">Buys</button><button type="button" data-v="SELL">Sells</button></div>
+                            <div class="tw-seg" id="dr-view"><button type="button" data-v="stock" class="on">Stock move</button><button type="button" data-v="excess">Stock minus index</button></div>
+                        </div>
+                    </div>
+                    <div class="cs-wrap" id="dr-table"></div>
+                    <p class="cs-note">Every column counts from the decision day's closing price (split / bonus adjusted, not the traded rate): "after 1M" is the move from that day to one month later; "since then" is from that day to the latest price.
+                        Stock move, green: a buy that rose afterwards, or a sell that fell afterwards (good exit); red: a buy that fell, or a sell that kept rising (sold too early).
+                        Stock minus index, green: a buy that beat the index afterwards, or a sell that lagged it. Hover a cell for the stock and index moves. A period not yet over is blank. Cash and the liquid / gilt ETFs are left out.</p>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+<script src="../../static/custom/public/cstable.js" th:src="@{/custom/public/cstable.js(v=20261219)}"></script>
+<script src="../../static/custom/adviser/decisionreview.js" th:src="@{/custom/adviser/decisionreview.js(v=20261219c)}"></script>
+</body>
+</html>

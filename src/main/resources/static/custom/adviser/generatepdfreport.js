@@ -2,7 +2,10 @@ var module = angular.module('GeneratePDFReportManagement', ['ui.bootstrap','angu
 
 module.controller('GeneratePDFReportController', function($scope, $http, $filter, $locale) {
     var urlBase="/adviser/api";
-    $scope.clients = [];
+    $scope.groups = [];          // composites, each {name, model, rows}
+    $scope.saving = false;
+    $scope.saveResult = null;
+    $scope.saveError = "";
     $scope.closing = {};          // the client being closed: {memberid, date, busy}
     $scope.closeMessage = "";
     $scope.closeError = "";
@@ -10,11 +13,38 @@ module.controller('GeneratePDFReportController', function($scope, $http, $filter
     showRecords();
 
     function showRecords(){
-        $http.get(urlBase + "/getpmsclients").
+        $http.get(urlBase + "/getpdfportfolios").
             then(function (response) {
-                $scope.clients = (response && response.data) ? response.data : [];
+                $scope.groups = (response && response.data) ? response.data : [];
             });
     }
+
+    $scope.totalPortfolios = function() {
+        var n = 0;
+        angular.forEach($scope.groups, function(g) { n += (g.model ? 1 : 0) + g.rows.length; });
+        return n;
+    };
+
+    $scope.saveFailures = function() {
+        var n = 0;
+        if ($scope.saveResult) angular.forEach($scope.saveResult.results, function(r) { if (r.error) n++; });
+        return n;
+    };
+
+    $scope.saveAll = function() {
+        $scope.saving = true;
+        $scope.saveError = "";
+        $scope.saveResult = null;
+        $http.post(urlBase + "/generateallportfoliopdfs", {}).
+            then(function (response) {
+                $scope.saving = false;
+                if (response.data.error) $scope.saveError = response.data.error;
+                else $scope.saveResult = response.data;
+            }, function (response) {
+                $scope.saving = false;
+                $scope.saveError = "Could not save the statements (status " + response.status + ").";
+            });
+    };
 
     function today() {
         var d = new Date();
@@ -28,7 +58,7 @@ module.controller('GeneratePDFReportController', function($scope, $http, $filter
     }
 
     $scope.startClose = function(client) {
-        $scope.closing = {memberid: client.memberid, date: today(), busy: false};
+        $scope.closing = {memberid: client.memberid, portfolioid: client.portfolioid, date: today(), busy: false};
         $scope.closeMessage = "";
         $scope.closeError = "";
     };
@@ -42,7 +72,7 @@ module.controller('GeneratePDFReportController', function($scope, $http, $filter
             $scope.closeError = "Please pick the close date.";
             return;
         }
-        var name = client.firstName + " " + client.lastName + " (" + client.moslCode + ")";
+        var name = client.name + " (" + client.moslCode + ")";
         var dateText = isoDate($scope.closing.date);
         // no window.confirm: some browsers (like the app's built-in one) block popups; the row itself
         // already asks for the date and a second click on "Confirm close"

@@ -26,12 +26,18 @@
         if (!input || !list) return;
         var timer = null, items = [], sel = -1, seq = 0;
 
-        function go(t) { window.location.href = '/public/stockanalysis/' + encodeURIComponent(t); }
+        // stock pages open in a new tab, so the page you searched from stays where it was
+        function go(t) {
+            var w = window.open('/public/stockanalysis/' + encodeURIComponent(t), '_blank');
+            if (w) w.opener = null;
+            list.innerHTML = '';
+            input.value = '';
+        }
         function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
         function render() {
             list.innerHTML = items.map(function (it, i) {
                 return '<li role="option"' + (i === sel ? ' class="on"' : '') + '><a href="/public/stockanalysis/' +
-                    encodeURIComponent(it.t) + '"><b>' + esc(it.t) + '</b><span>' + esc(it.n) + '</span></a></li>';
+                    encodeURIComponent(it.t) + '" target="_blank" rel="noopener"><b>' + esc(it.t) + '</b><span>' + esc(it.n) + '</span></a></li>';
             }).join('');
         }
         function search(q) {

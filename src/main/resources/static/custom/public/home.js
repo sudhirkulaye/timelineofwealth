@@ -273,7 +273,7 @@
     // ------------------------------------------------------------------ NIFTY 50 movers
     function moverRows(list) {
         return (list || []).map(function (m) {
-            return '<div class="hm-mv"><a href="/public/stockanalysis/' + encodeURIComponent(m.t) + '" title="' + esc(m.n) + ', ₹' + fmt(m.p, 2, true) + '">' +
+            return '<div class="hm-mv"><a href="/public/stockanalysis/' + encodeURIComponent(m.t) + '" target="_blank" rel="noopener" title="' + esc(m.n) + ', ₹' + fmt(m.p, 2, true) + '">' +
                 esc(m.n || m.t) + '</a><b class="' + cls(m.r) + '">' + pct(m.r) + '</b></div>';
         }).join('') || '<div class="hm-empty">–</div>';
     }

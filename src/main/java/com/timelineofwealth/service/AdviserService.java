@@ -250,6 +250,74 @@ public class AdviserService {
         return result;
     }
 
+    /**
+     * The PDF page: every composite of the adviser with its model portfolio and the active client portfolios
+     * linked to it, then a group for active client portfolios not linked to any of the adviser's composites.
+     */
+    public List<java.util.Map<String, Object>> getPdfPortfolios(String adviserEmail) {
+        java.util.Map<Long, java.util.Map<String, Object>> groups = new java.util.LinkedHashMap<>();
+        List<Composite> composites = new ArrayList<>(compositeRepository.findByFundManagerEmail(adviserEmail));
+        composites.sort(Comparator.comparingLong(Composite::getCompositeid));
+        for (Composite c : composites) {
+            java.util.Map<String, Object> g = new java.util.LinkedHashMap<>();
+            g.put("compositeid", c.getCompositeid());
+            g.put("name", c.getName());
+            g.put("description", c.getDescription());
+            Object model = null;
+            for (Portfolio p : portfolioRepository.findAllByKeyMemberidAndKeyPortfolioid(c.getAdviserMemberid(), c.getPortfolioid())) {
+                if ("ACTIVE".equalsIgnoreCase(p.getStatus())) model = pdfRow(p, "Model portfolio", "", c.getAdviserMemberid());
+            }
+            g.put("model", model);
+            g.put("rows", new ArrayList<>());
+            groups.put(c.getCompositeid(), g);
+        }
+        java.util.Map<String, Object> other = new java.util.LinkedHashMap<>();
+        other.put("compositeid", 0L);
+        other.put("name", "Not linked to a composite");
+        other.put("rows", new ArrayList<>());
+
+        for (ClientDTO client : getPMSClients(adviserEmail)) {
+            for (Portfolio p : portfolioRepository.findAllByKeyMemberid(client.getMemberid())) {
+                if (!"ACTIVE".equalsIgnoreCase(p.getStatus())) continue;
+                java.util.Map<String, Object> g = groups.getOrDefault((long) p.getCompositeid(), other);
+                java.util.Map<String, Object> model = (java.util.Map<String, Object>) g.get("model");
+                if (model != null && ((Number) model.get("memberid")).longValue() == client.getMemberid()
+                        && ((Number) model.get("portfolioid")).intValue() == p.getKey().getPortfolioid()) continue;
+                ((List<Object>) g.get("rows")).add(pdfRow(p, client.getFirstName() + " " + client.getLastName(),
+                        client.getMoslCode(), client.getMemberid()));
+            }
+        }
+        List<java.util.Map<String, Object>> out = new ArrayList<>(groups.values());
+        if (!((List<?>) other.get("rows")).isEmpty()) out.add(other);
+        for (java.util.Map<String, Object> g : out) {
+            ((List<java.util.Map<String, Object>>) g.get("rows")).sort(Comparator.comparing(r -> String.valueOf(r.get("name"))));
+        }
+        return out;
+    }
+
+    private java.util.Map<String, Object> pdfRow(Portfolio p, String name, String moslCode, long memberid) {
+        java.util.Map<String, Object> r = new java.util.LinkedHashMap<>();
+        r.put("memberid", memberid);
+        r.put("portfolioid", p.getKey().getPortfolioid());
+        r.put("name", name);
+        r.put("moslCode", moslCode);
+        r.put("startDate", p.getStartDate() == null ? null : p.getStartDate().toString());
+        r.put("netInvestment", p.getNetInvestment());
+        r.put("marketValue", p.getMarketValue());
+        return r;
+    }
+
+    /** True when the adviser may see this portfolio: a portfolio of one of their clients, or one of their model portfolios. */
+    public boolean canSeePortfolio(String adviserEmail, long memberid, int portfolioid) {
+        for (Composite c : compositeRepository.findByFundManagerEmail(adviserEmail)) {
+            if (c.getAdviserMemberid() == memberid && c.getPortfolioid() == portfolioid) return true;
+        }
+        for (ClientDTO client : getPMSClients(adviserEmail)) {
+            if (client.getMemberid() == memberid) return true;
+        }
+        return false;
+    }
+
     /** The composite, if it belongs to this adviser; otherwise IllegalArgumentException. */
     public Composite getOwnComposite(String adviserEmail, long compositeid) {
         return compositeRepository.findByFundManagerEmail(adviserEmail).stream()

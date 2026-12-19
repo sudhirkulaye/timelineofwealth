@@ -23,16 +23,41 @@
 
         <!-- sidebar menu -->
         <div id="sidebar-menu" class="main_menu_side hidden-print main_menu">
+            <!-- grouped by the monthly cycle: look at the models, decide trades, then report to clients -->
             <div class="menu_section">
-                <h3>Wealth Management</h3>
+                <h3>Models</h3>
                 <ul class="nav side-menu">
-                    <li><a><i class="fa fa-pie-chart"></i> PMS <span class="fa fa-chevron-down"></span></a>
+                    <li><a href="/adviser/modelportfolios"><i class="fa fa-cubes"></i> Composites &amp; Models</a></li>
+                    <li><a href="/adviser/modelperformance"><i class="fa fa-line-chart"></i> Model Performance</a></li>
+                    <li><a href="/adviser/decisionreview"><i class="fa fa-history"></i> Decision Review</a></li>
+                </ul>
+            </div>
+            <div class="menu_section">
+                <h3>Trading</h3>
+                <ul class="nav side-menu">
+                    <li><a href="/adviser/whatiftrades"><i class="fa fa-flask"></i> What-if Trades</a></li>
+                    <li><a href="/adviser/generatetransactions"><i class="fa fa-exchange"></i> Generate Transactions</a></li>
+                </ul>
+            </div>
+            <div class="menu_section">
+                <h3>Clients &amp; Reports</h3>
+                <ul class="nav side-menu">
+                    <li><a href="/adviser/newclient"><i class="fa fa-user-plus"></i> New Client / Portfolio</a></li>
+                    <li><a href="/adviser/cashflows"><i class="fa fa-inr"></i> Cash In / Out</a></li>
+                    <li><a href="/adviser/generatepdfreport"><i class="fa fa-file-pdf-o"></i> Client Statements (PDF)</a></li>
+                </ul>
+            </div>
+            <div class="menu_section">
+                <h3>Research</h3>
+                <ul class="nav side-menu">
+                    <li><a><i class="fa fa-search"></i> Markets &amp; Stocks <span class="fa fa-chevron-down"></span></a>
                         <ul class="nav child_menu">
-                            <li><a href="/adviser/modelportfolios">Composites/Model Portfolio</a> </li>
-                            <li><a href="/adviser/generatetransactions">Generate Transactions</a> </li>
-                            <li><a href="/adviser/whatiftrades">What-if Trades</a> </li>
-                            <li><a href="/adviser/modelperformance">Model Performance</a> </li>
-                            <li><a href="/adviser/generatepdfreport">Download PDF for Clients</a> </li>
+                            <li><a href="/public/consensus" target="_blank" rel="noopener">Consensus</a></li>
+                            <li><a href="/public/stocklist" target="_blank" rel="noopener">Stock List</a></li>
+                            <li><a href="/public/research" target="_blank" rel="noopener">Research Reports</a></li>
+                            <li><a href="/public/sectors" target="_blank" rel="noopener">Sectors</a></li>
+                            <li><a href="/public/benchmarkreturns" target="_blank" rel="noopener">Benchmark Returns</a></li>
+                            <li><a href="/public/economy" target="_blank" rel="noopener">Economy</a></li>
                         </ul>
                     </li>
                 </ul>
@@ -51,7 +76,7 @@
             <a data-toggle="tooltip" data-placement="top" title="Lock">
                 <span class="glyphicon glyphicon-eye-close" aria-hidden="true"></span>
             </a>
-            <a data-toggle="tooltip" data-placement="top" title="Logout" href="login.html">
+            <a data-toggle="tooltip" data-placement="top" title="Logout" href="/logout">
                 <span class="glyphicon glyphicon-off" aria-hidden="true"></span>
             </a>
         </div>
