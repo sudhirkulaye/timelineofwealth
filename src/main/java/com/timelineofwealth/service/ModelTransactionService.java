@@ -31,6 +31,8 @@ import java.util.*;
  * such a change also redoes what ap_update_wealth_data does for this portfolio on that date (value, asset allocation,
  * returns, portfolio totals).
  *
+ * Every trade is also logged in mosl_transaction, where MOSL's files log the clients' trades; corrections change that row.
+ *
  * Statements carry the resulting values, not differences, so running a file twice does no harm; files for the same
  * portfolio must be run in the order they were made.
  * portfolio_historical_holdings, portfolio_value_history and portfolio_asset_allocation are MyISAM and ignore rollback,
@@ -131,7 +133,7 @@ public class ModelTransactionService {
         out.put("cash", m.cash);
 
         // a model whose trades and cash come from MOSL files: the next upload would overwrite the cash set here
-        Date mosl = jdbc.query("SELECT MAX(t.date) FROM mosl_transaction t JOIN moslcode_memberid c ON c.moslcode = t.moslcode "
+        Date mosl = jdbc.query("SELECT MAX(t.date) FROM mosl_transaction t JOIN moslcode_memberid c ON c.moslcode = t.moslcode AND t.order_no <> '" + LOG_NO + "' "
                 + "WHERE c.memberid = ? AND t.portfolioid = ?", rs -> rs.next() ? rs.getDate(1) : null, m.memberid, m.portfolioid);
         out.put("lastMoslDate", mosl == null ? null : mosl.toString());
         out.put("clients", jdbc.queryForObject("SELECT COUNT(*) FROM portfolio WHERE compositeid = ? AND status = 'Active' "
@@ -242,6 +244,7 @@ public class ModelTransactionService {
             lot.total = value.add(brokerage).add(tax);
             if (lot.cmp == null || lot.cmp.signum() <= 0) lot.cmp = rate;
             c.touch(date);
+            c.log("Buy", ticker, date);
             cashMove = lot.total.negate();
             Lot same = find(lots(m, ticker), date);
             if (same != null) {
@@ -310,6 +313,8 @@ public class ModelTransactionService {
         Change c = new Change(m);
         c.touch(old.buyDate);
         c.touch(date);
+        c.log("Buy", old.ticker, old.buyDate);
+        c.log("Buy", old.ticker, date);
         if (!date.equals(old.buyDate)) {
             if (find(lots(m, old.ticker), date) != null)
                 throw new IllegalArgumentException("There is already a " + old.ticker + " buy on " + date + "; edit that one instead");
@@ -329,6 +334,7 @@ public class ModelTransactionService {
         requireOpen(m, old.buyDate);
         Change c = new Change(m);
         c.touch(old.buyDate);
+        c.log("Buy", old.ticker, old.buyDate);
         c.deleteLot(old.ticker, old.buyDate);
         c.cash(old.total);
         return c.apply("txn_" + m.name + "_REMOVE_BUY_" + old.ticker, "Remove the " + old.buyDate + " buy of " + plain(old.qty) + " " + old.ticker);
@@ -418,6 +424,28 @@ public class ModelTransactionService {
 
     // ------------------------------------------------------------------------------------------------ statements
 
+    /** Order and trade number of the mosl_transaction rows written here; rows from MOSL's files have real numbers. */
+    static final String LOG_NO = "MODEL";
+
+    /** STT, stamp duty, GST and the rest (exchange and SEBI fees) of a trade's total tax, by the page's standard rates. */
+    static BigDecimal[] splitTax(Lot l, boolean buy, BigDecimal amount, BigDecimal brokerage, BigDecimal tax) {
+        String t = (l.ticker + " " + l.name).toUpperCase();
+        int c = l.assetClassid;
+        boolean option = c == OPTION_CLASS;
+        boolean liquid = !option && (t.matches(".*(LIQUID|GILT|GSEC|OVERNIGHT|BHARATBOND|EBBETF).*") || c >= 101010 && c < 300000);
+        boolean etf = !option && !liquid && (t.matches(".*(BEES|\\bETF\\b|ETF$).*") || c >= 400000 && c < 406010 || c >= 500000 && c < 600000);
+        double a = amount.doubleValue(), fees = a * ((option ? 0.03553 : 0.00307) + 0.0001) / 100;
+        double stt = a * (option ? (buy ? 0 : 0.15) : liquid ? 0 : etf ? (buy ? 0 : 0.001) : 0.1) / 100;
+        double stamp = buy ? a * (option ? 0.003 : 0.015) / 100 : 0;
+        double gst = (brokerage.doubleValue() + fees) * 0.18, all = stt + stamp + gst + fees;
+        // less tax typed than the rates give: every part shrinks alike
+        double by = all > 0 && tax.doubleValue() < all - fees ? tax.doubleValue() / all : 1;
+        BigDecimal s = scale3(stt * by), d = scale3(stamp * by), g = scale3(gst * by);
+        return new BigDecimal[]{s, d, g, tax.subtract(s).subtract(d).subtract(g)};
+    }
+
+    private static BigDecimal scale3(double v) { return BigDecimal.valueOf(v).setScale(3, RoundingMode.HALF_UP); }
+
     /** Collects the statements of one change, and what it takes to put the MyISAM rows back. */
     private class Change {
         final Model m;
@@ -425,6 +453,9 @@ public class ModelTransactionService {
         /** The portfolio as it will be after the statements, to value it on the EOD date. */
         final Map<String, Lot> lotsAfter = new LinkedHashMap<>();
         final Map<String, Sale> salesAfter = new LinkedHashMap<>();
+        /** Sold rows this change writes (or removes: null), and the days whose buys or sells must be logged again. */
+        final Map<String, Sale> salesChanged = new LinkedHashMap<>();
+        final Set<String> logged = new LinkedHashSet<>();
         BigDecimal cashAfter;
         boolean eodDateTouched;
 
@@ -441,6 +472,59 @@ public class ModelTransactionService {
         /** A trade on this date is added, changed or removed. If EOD has processed the date, its value and returns are redone. */
         void touch(LocalDate date) {
             if (date.equals(m.eodDate)) eodDateTouched = true;
+        }
+
+        /** The trade log (mosl_transaction) of this stock, side and day is written again from the result of this change. */
+        void log(String side, String ticker, LocalDate date) {
+            logged.add(side + "|" + date + "|" + ticker);
+        }
+
+        /**
+         * One mosl_transaction row per stock, side and day, already processed ('Y') so that ap_process_mosl_transactions
+         * leaves it alone. A day's buys are what is still held of them plus what has been sold since.
+         */
+        void writeLog() {
+            if (logged.isEmpty()) return;
+            List<String> codes = new ArrayList<>();
+            jdbc.query("SELECT c.moslcode FROM moslcode_memberid c LEFT JOIN mosl_transaction t ON t.moslcode = c.moslcode AND t.portfolioid = ? "
+                    + "WHERE c.memberid = ? GROUP BY c.moslcode ORDER BY MAX(t.date) DESC, c.moslcode",
+                    (ResultSet rs) -> { codes.add(rs.getString(1)); }, m.portfolioid, m.memberid);
+            if (codes.isEmpty())
+                throw new IllegalArgumentException("Member " + m.memberid + " has no code in moslcode_memberid, so the trade cannot be logged in mosl_transaction");
+            String code = "'" + sql(codes.get(0)) + "'";
+            for (String k : logged) {
+                String[] p = k.split("\\|", 3);
+                boolean buy = "Buy".equals(p[0]);
+                String date = p[1], ticker = p[2];
+                Map<String, Sale> sold = new LinkedHashMap<>();
+                for (Sale s : sales(m, "AND ticker = '" + sql(ticker) + "' AND " + (buy ? "buy_date" : "sell_date") + " = '" + date + "'")) sold.put(key(s), s);
+                for (Map.Entry<String, Sale> e : salesChanged.entrySet()) {
+                    Sale s = e.getValue();
+                    if (s == null) sold.remove(e.getKey());
+                    else if (s.lot.ticker.equals(ticker) && (buy ? s.lot.buyDate : s.sellDate).toString().equals(date)) sold.put(e.getKey(), s);
+                }
+                Lot any = buy ? lotsAfter.get(ticker + "|" + date) : null;
+                BigDecimal qty = ZERO, brokerage = ZERO, tax = ZERO, net = ZERO;
+                if (any != null) { qty = any.qty; brokerage = any.brokerage; tax = any.tax; net = any.total; }
+                for (Sale s : sold.values()) {
+                    any = s.lot;
+                    qty = qty.add(s.lot.qty);
+                    brokerage = brokerage.add(buy ? s.lot.brokerage : s.brokerage);
+                    tax = tax.add(buy ? s.lot.tax : s.tax);
+                    net = net.add(buy ? s.lot.total : s.net);
+                }
+                statements.add("DELETE FROM mosl_transaction WHERE moslcode = " + code + " AND portfolioid = " + m.portfolioid + " AND date = '" + date
+                        + "' AND script_name = '" + sql(ticker) + "' AND sell_buy = '" + p[0] + "'");
+                if (any == null) continue;
+                BigDecimal amount = buy ? net.subtract(brokerage).subtract(tax) : net.add(brokerage).add(tax);
+                BigDecimal[] t = splitTax(any, buy, amount, brokerage, tax);
+                statements.add("INSERT INTO mosl_transaction (moslcode, exchange, date, script_name, sell_buy, quantity, rate, amount, brokerage, txn_charges, "
+                        + "service_tax, stamp_duty, stt_ctt, net_rate, net_amount, order_no, trade_no, is_processed, portfolioid) VALUES (" + code + ", '"
+                        + (any.assetClassid == OPTION_CLASS ? "NSE-FO" : "NSE-EQ") + "', '" + date + "', '" + sql(ticker) + "', '" + p[0] + "', " + plain(qty) + ", "
+                        + plain(amount.divide(qty, 4, RoundingMode.HALF_UP)) + ", " + plain(amount) + ", " + plain(brokerage) + ", " + plain(t[3]) + ", " + plain(t[2])
+                        + ", " + plain(t[1]) + ", " + plain(t[0]) + ", " + plain(net.divide(qty, 4, RoundingMode.HALF_UP)) + ", " + plain(net) + ", '" + LOG_NO + "', '"
+                        + LOG_NO + "', 'Y', " + m.portfolioid + ")");
+            }
         }
 
         /** Value at the close of the EOD date: trades entered for later days are taken out again. */
@@ -517,6 +601,8 @@ public class ModelTransactionService {
 
         void deleteSale(Sale s) {
             salesAfter.remove(key(s));
+            salesChanged.put(key(s), null);
+            log("Sell", s.lot.ticker, s.sellDate);
             statements.add(deleteSaleSql(s));
             undo.add(saleSql(s));
         }
@@ -537,6 +623,8 @@ public class ModelTransactionService {
 
         void saveSale(Sale s) {
             salesAfter.put(key(s), s);
+            salesChanged.put(key(s), s);
+            log("Sell", s.lot.ticker, s.sellDate);
             Sale old = findSale(m, s.lot.ticker, s.lot.buyDate, s.sellDate);
             undo.add(old == null ? deleteSaleSql(s) : saleSql(old));
             statements.add(saleSql(s));
@@ -577,6 +665,7 @@ public class ModelTransactionService {
         String apply(String tag, String what) {
             Integer free = jdbc.queryForObject("SELECT IFNULL(IS_FREE_LOCK('timelineofwealth_eod'), 1)", Integer.class);
             if (free != null && free == 0) throw new IllegalArgumentException("EOD is running; try again when it has finished");
+            writeLog();
             if (eodDateTouched) recalculateEodDate();
             String heading = m.name + " model (member " + m.memberid + " portfolio " + m.portfolioid + "): " + what
                     + ". Cash " + plain(m.cash) + " -> " + plain(cashAfter) + "."

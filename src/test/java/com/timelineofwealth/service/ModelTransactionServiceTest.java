@@ -29,6 +29,9 @@ public class ModelTransactionServiceTest {
 
     private final List<Map<String, String>> holdings = new ArrayList<>(), sold = new ArrayList<>();
     private List<String> last = new ArrayList<>();
+    /** mosl_transaction, by "date ticker side". */
+    private final Map<String, Map<String, String>> log = new TreeMap<>();
+    private boolean noCode;
     private boolean failSave, eodRunning;
     private ModelTransactionService service;
 
@@ -280,14 +283,85 @@ public class ModelTransactionServiceTest {
         assertEquals("200200", values.get(D4.toString()));
     }
 
+    private void assertLog(String key, String qty, String rate, String amount, String brokerage, String net) {
+        Map<String, String> r = log.get(key);
+        assertNotNull(key + " not in " + log.keySet(), r);
+        assertEquals(Arrays.asList(qty, rate, amount, brokerage, net), Arrays.asList(r.get("quantity"), r.get("rate"), r.get("amount"), r.get("brokerage"), r.get("net_amount")));
+        assertEquals(Arrays.asList("H1", "Y", "5", "MODEL"), Arrays.asList(r.get("moslcode"), r.get("is_processed"), r.get("portfolioid"), r.get("order_no")));
+    }
+
+    @Test
+    public void everyTradeIsLogged() {
+        trade("BUY", "AAA", D1, "51", "1945.5", "297.66", "171.39");
+        String b = D1 + " AAA Buy", s = D2 + " AAA Sell";
+        assertLog(b, "51", "1945.5", "99220.5", "297.66", "99689.55");
+        Map<String, String> r = log.get(b);
+        assertEquals("99.221", r.get("stt_ctt"));
+        assertEquals("14.883", r.get("stamp_duty"));
+        assertEquals("54.145", r.get("service_tax"));
+        assertEquals("3.141", r.get("txn_charges"));
+        trade("SELL", "AAA", D2, "20", "2000", "120", "62");
+        assertLog(b, "51", "1945.5", "99220.5", "297.66", "99689.55"); // the buy stays as it was traded
+        assertLog(s, "20", "2000", "40000", "120", "39818");
+        service.editLot("me", f("ticker", "AAA", "buyDate", D1, "date", D1, "quantity", "31", "rate", "1945.5", "brokerage", "180.93", "tax", "104.18"));
+        assertEquals("51", log.get(b).get("quantity"));
+        service.editSale("me", f("ticker", "AAA", "buyDate", D1, "sellDate", D2, "date", D3, "rate", "1990", "brokerage", "120", "tax", "62"));
+        assertNull(log.get(s));
+        assertLog(D3 + " AAA Sell", "20", "1990", "39800", "120", "39618");
+        service.undoSale("me", f("ticker", "AAA", "buyDate", D1, "sellDate", D3));
+        assertEquals(Collections.singleton(b), log.keySet());
+        service.editLot("me", f("ticker", "AAA", "buyDate", D1, "date", D2, "quantity", "50", "rate", "1950", "brokerage", "0", "tax", "0"));
+        assertEquals(Collections.singleton(D2 + " AAA Buy"), log.keySet());
+        assertLog(D2 + " AAA Buy", "50", "1950", "97500", "0", "97500");
+        service.removeLot("me", f("ticker", "AAA", "buyDate", D2));
+        assertTrue(log.isEmpty());
+    }
+
+    @Test
+    public void sameDayTradesAndSeveralLotsLogOneRow() {
+        trade("BUY", "AAA", D1, "10", "100", "5", "1");
+        trade("BUY", "AAA", D1, "30", "120", "5", "1");
+        trade("BUY", "AAA", D2, "10", "100", "5", "1");
+        trade("SELL", "AAA", D3, "45", "130", "9", "3");            // from both lots
+        trade("SELL", "AAA", D3, "5", "130", "1", "1");
+        assertEquals(3, log.size());
+        assertLog(D1 + " AAA Buy", "40", "115", "4600", "10", "4612");
+        assertLog(D3 + " AAA Sell", "50", "130", "6500", "10", "6486");
+    }
+
+    @Test
+    public void sellingAnOldLotDoesNotLogItsBuyAndNoCodeIsRefused() {
+        trade("BUY", "AAA", D1, "10", "100", "5", "1");
+        log.clear();                                                // as if it came in before the log was kept
+        trade("SELL", "AAA", D3, "5", "130", "1", "1");
+        assertEquals(Collections.singleton(D3 + " AAA Sell"), log.keySet());
+        noCode = true;
+        refused("moslcode_memberid", () -> trade("SELL", "AAA", D3, "5", "130", "1", "1"));
+    }
+
+    @Test
+    public void typedTaxAlwaysAddsUpAndIsNeverNegative() {
+        for (String tax : new String[]{"0", "1", "150", "171.39", "500"}) {
+            trade("BUY", "AAA", D1, "10", "1000", "30", tax);
+            Map<String, String> r = log.get(D1 + " AAA Buy");
+            BigDecimal sum = n("0");
+            for (String c : new String[]{"stt_ctt", "stamp_duty", "service_tax", "txn_charges"}) {
+                assertTrue(tax + r, n(r.get(c)).signum() >= 0);
+                sum = sum.add(n(r.get(c)));
+            }
+            assertEquals(0, sum.compareTo(n(tax)));
+            service.removeLot("me", f("ticker", "AAA", "buyDate", D1));
+        }
+    }
+
     @Test
     public void runningTheFileTwiceChangesNothing() {
         trade("BUY", "AAA", D1, "10", "100", "5", "1");
         trade("BUY", "AAA", D2, "10", "110", "5", "1");
         trade("SELL", "AAA", D3, "15", "120", "5", "1");
-        String once = holdings.toString() + sold;
+        String once = holdings.toString() + sold + log;
         for (String s : last) run(s);
-        assertEquals(once, holdings.toString() + sold);
+        assertEquals(once, holdings.toString() + sold + log);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -326,6 +400,22 @@ public class ModelTransactionServiceTest {
         }
         if (sql.startsWith("CALL") || sql.contains("portfolio_asset_allocation") || sql.startsWith("UPDATE portfolio SET") || sql.startsWith("UPDATE portfolio a")) {
             other.add(sql);
+            return;
+        }
+        if (sql.contains("mosl_transaction")) {
+            if (sql.startsWith("DELETE")) {
+                Matcher d = Pattern.compile("DELETE FROM mosl_transaction WHERE moslcode = 'H1' AND portfolioid = 5 AND date = '(.*?)' AND script_name = '(.*?)' AND sell_buy = '(.*?)'").matcher(sql);
+                assertTrue(sql, d.matches());
+                log.remove(d.group(1) + " " + d.group(2) + " " + d.group(3));
+                return;
+            }
+            Matcher i = Pattern.compile("INSERT INTO mosl_transaction \\((.*?)\\) VALUES \\((.*)\\)").matcher(sql);
+            assertTrue(sql, i.matches());
+            String[] c = i.group(1).split(", "), v = i.group(2).split(", ");
+            assertEquals(c.length, v.length);
+            Map<String, String> r = new LinkedHashMap<>();
+            for (int k = 0; k < c.length; k++) r.put(c[k], v[k].replace("'", ""));
+            assertNull(sql, log.put(r.get("date") + " " + r.get("script_name") + " " + r.get("sell_buy"), r));
             return;
         }
         List<Map<String, String>> table = sql.contains("portfolio_historical_holdings") ? sold : holdings;
@@ -387,6 +477,8 @@ public class ModelTransactionServiceTest {
         }
 
         private List<Map<String, String>> rows(String sql, Object... args) {
+            if (sql.contains("FROM moslcode_memberid"))
+                return noCode ? Collections.emptyList() : Collections.singletonList(Collections.singletonMap("moslcode", "H1"));
             if (sql.contains("portfolio_asset_allocation") || sql.contains("mosl_transaction")) return Collections.emptyList();
             if (sql.contains("portfolio_value_history")) {
                 String v = values.get(eodDate.toString());
