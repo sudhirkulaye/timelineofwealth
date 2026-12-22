@@ -147,6 +147,62 @@ public class AdviserRestApi {
         return sqlChange(() -> pmsClientService.createPortfolio(loggedInEmail(), body));
     }
 
+    @Autowired
+    private com.timelineofwealth.service.ModelTransactionService modelTransactionService;
+
+    /** Model Transactions page: cash, open buys and sales of a composite's model portfolio. */
+    @RequestMapping(value = "/getmodeltransactions/{compositeid}", method = RequestMethod.GET)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getModelTransactions(@PathVariable long compositeid) {
+        try {
+            return org.springframework.http.ResponseEntity.ok(modelTransactionService.overview(loggedInEmail(), compositeid));
+        } catch (IllegalArgumentException e) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(java.util.Collections.singletonMap("error", e.getMessage()));
+        }
+    }
+
+    /** Buy or sell in a composite's model portfolio, cash included: local DB plus a SQL file. */
+    @RequestMapping(value = "/addmodeltransaction", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> addmodeltransaction(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.add(loggedInEmail(), body));
+    }
+
+    /** Corrects an open buy (date, quantity, price, charges). */
+    @RequestMapping(value = "/editmodelbuy", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> editmodelbuy(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.editLot(loggedInEmail(), body));
+    }
+
+    /** Removes a wrongly entered buy and returns its cost to cash. */
+    @RequestMapping(value = "/removemodelbuy", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> removemodelbuy(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.removeLot(loggedInEmail(), body));
+    }
+
+    /** Corrects a sale (date, price, charges). */
+    @RequestMapping(value = "/editmodelsale", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> editmodelsale(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.editSale(loggedInEmail(), body));
+    }
+
+    /** Undoes a sale: shares back to the holding, proceeds out of cash. */
+    @RequestMapping(value = "/undomodelsale", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> undomodelsale(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.undoSale(loggedInEmail(), body));
+    }
+
+    /** Latest premium of an option the model holds (EOD has no price for it). */
+    @RequestMapping(value = "/setmodeloptionprice", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> setmodeloptionprice(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.setPrice(loggedInEmail(), body));
+    }
+
+    /** Works out the model portfolio's value and returns for the last EOD date again. */
+    @RequestMapping(value = "/recalculatemodel", method = RequestMethod.POST)
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> recalculatemodel(@RequestBody java.util.Map<String, String> body) {
+        return sqlChange(() -> modelTransactionService.recalculate(loggedInEmail(), body));
+    }
+
     /** PDF page: composites, each with its model portfolio and its clients' active portfolios. */
     @RequestMapping(value = "/getpdfportfolios", method = RequestMethod.GET)
     public List<java.util.Map<String, Object>> getPdfPortfolios() {

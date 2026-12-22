@@ -132,6 +132,14 @@ public class AdviserViewController {
         return "adviser/cashflows";
     }
 
+    /** Buys and sells typed straight into a composite's model portfolio. */
+    @RequestMapping(value = "/adviser/modeltransactions", method = RequestMethod.GET)
+    public String getModelTransactions(Model model, @AuthenticationPrincipal UserDetails userDetails) {
+        model.addAttribute("title", "Model Transactions");
+        model.addAttribute("welcomeMessage", commonService.getWelcomeMessage(commonService.getLoggedInUser(userDetails)));
+        return "adviser/modeltransactions";
+    }
+
     /** New PMS client (login, member, MOSL code) and new portfolio for an existing client. */
     @RequestMapping(value = "/adviser/newclient", method = RequestMethod.GET)
     public String getNewClient(Model model, @AuthenticationPrincipal UserDetails userDetails) {

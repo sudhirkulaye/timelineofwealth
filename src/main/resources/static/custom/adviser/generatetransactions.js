@@ -71,6 +71,7 @@ module.controller('GenerateTransactionsController', function($scope, $http, $tim
             list.push({ticker: h.ticker, name: h.name, price: h.price, modelQty: h.qty,
                        currentWeight: w, weight: Math.round(w * 100) / 100});
         });
+        $scope.modelCash = cash;
         $scope.modelCashWeight = s.total ? cash / s.total * 100 : 0;
         list.sort(function (a, b) { return b.currentWeight - a.currentWeight; });
         return list;
@@ -293,6 +294,7 @@ module.controller('GenerateTransactionsController', function($scope, $http, $tim
                               currentWeight: s.total ? h.value / s.total * 100 : 0};
         });
         $scope.modelTotal = s.total;
+        $scope.modelCash = cash;
         $scope.modelCashWeight = s.total ? cash / s.total * 100 : 0;
         angular.forEach(res.lines, function (l) {
             if (l.cashLike || !l.order) return;
@@ -302,6 +304,7 @@ module.controller('GenerateTransactionsController', function($scope, $http, $tim
         });
         var total = res.cashAfter;
         angular.forEach(rows, function (r) { total += r.newQty * r.price; });
+        $scope.tradeTotalAfter = total;
         angular.forEach(rows, function (r) {
             if (r.newQty <= 0 && r.modelQty <= 0) return;
             r.weight = total ? r.newQty * r.price / total * 100 : 0;

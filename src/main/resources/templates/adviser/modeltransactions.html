@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md" ng-app="ModelTransactions" ng-controller="ModelTransactionsController">
+<script src="../../static/vendors/angular/angular.min.js" th:src="@{/vendors/angular/angular.min.js}"></script>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script type="text/javascript" src="../../static/custom/ui-bootstrap-tpls.min.js" th:src="@{/custom/ui-bootstrap-tpls.min.js}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/modeltransactions.js" th:src="@{/custom/adviser/modeltransactions.js(v=20261222e)}"></script>
+<style>
+    /* theme.css variables, so the page reads in light and dark mode */
+    .mt-buy { color: var(--pos); font-weight: 600; }
+    .mt-sell { color: var(--neg); font-weight: 600; }
+    .mt-num { text-align: right; }
+    .mt-form label { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin: 0 0 2px; }
+    .mt-form .mt-f { display: inline-block; vertical-align: top; margin: 0 10px 10px 0; }
+    .mt-form .form-control, .mt-edit .form-control { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .mt-form input[type=number] { width: 115px; }
+    .mt-sum { background: var(--surface2); color: var(--ink); border-left: 4px solid #8cc739; padding: 10px 14px; }
+    .mt-sum table td { padding: 2px 0; }
+    .mt-sum td + td { text-align: right; padding-left: 26px; }
+    .mt-sum .mt-total td { border-top: 1px solid var(--grid); font-weight: 600; }
+    .mt-short { color: var(--neg); font-weight: 600; }
+    .mt-edit > td { background: var(--accent-soft) !important; color: var(--ink); }
+    .mt-edit input[type=number] { width: 100px; }
+    .mt-rates { background: var(--surface2); color: var(--ink); padding: 10px 14px; margin-bottom: 12px; }
+    .mt-kpi { display: inline-block; margin-right: 34px; }
+    .mt-kpi b { display: block; font-size: 18px; color: var(--ink); }
+    .mt-scroll { overflow-x: auto; }
+</style>
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/advisersidebarmenu :: common-advisersidebarmenu" />
+        <div th:replace="fragments/usertopnavigation :: common-usertopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="row">
+                <div class="col-md-12 col-sm-12 col-xs-12">
+                    <br />
+                    <div class="x_panel">
+                        <div class="x_title">
+                            <h2>Model Transactions <small>buy and sell in a composite's model portfolio</small></h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <p>Each trade changes the model's holdings and its cash together, brokerage and taxes included. Saving writes this laptop's database
+                                and a SQL file for the other laptop. Client orders then follow from <a href="/adviser/generatetransactions">Generate Transactions</a>.</p>
+                            <p class="form-inline">Composite
+                                <select class="form-control input-sm" ng-model="sel.compositeid" ng-change="compositeChanged()"
+                                        ng-options="c.compositeid as c.name for c in composites"></select></p>
+                            <div ng-show="data">
+                                <span class="mt-kpi">Cash<b>₹{{data.cash | number:2}}</b></span>
+                                <span class="mt-kpi">Holdings<b>₹{{data.total - data.cash | number:0}}</b></span>
+                                <span class="mt-kpi">Model value<b>₹{{data.total | number:0}}</b></span>
+                                <span class="mt-kpi">Started<b>{{data.startDate}}</b></span>
+                                <span class="mt-kpi">Client portfolios<b>{{data.clients}}</b></span>
+                            </div>
+                            <p ng-show="data" style="margin-top:12px">
+                                <b>Open dates:</b> any weekday from {{data.firstOpenDate}} on. Trades before that are locked.
+                                <span class="text-muted">Last EOD: {{data.eodDate}}. Its trades can still be corrected until the next EOD, and its value and returns are then worked out again. If a day turns out to be a holiday, edit the trade and move its date.</span>
+                                <button type="button" class="btn btn-xs btn-default" ng-show="data.eodDate &gt;= data.startDate" ng-disabled="busy" ng-click="recalculate()">Recalculate {{data.eodDate}}</button>
+                            </p>
+                            <p ng-show="busy" class="text-muted">Saving… recalculating returns can take a little while.</p>
+                            <div class="alert alert-warning" ng-show="data.lastMoslDate" style="margin-top:10px">
+                                This model also gets trades and cash from MOSL files (last one {{data.lastMoslDate}}). A trade typed here and uploaded again
+                                in a file could count twice, and the next upload sets its cash again.</div>
+                            <div class="alert alert-success" ng-show="message" style="margin-top:10px">{{message}}</div>
+                            <div class="alert alert-danger" ng-show="error" style="margin-top:10px">{{error}}</div>
+                        </div>
+                    </div>
+
+                    <div class="x_panel" ng-show="data">
+                        <div class="x_title">
+                            <h2>Add transaction</h2>
+                            <div class="clearfix"></div>
+                        </div>
+                        <div class="x_content">
+                            <p>
+                                <span class="btn-group">
+                                    <button type="button" class="btn btn-sm" ng-class="form.side == 'BUY' ? 'btn-success' : 'btn-default'" ng-click="setSide('BUY')">Buy</button>
+                                    <button type="button" class="btn btn-sm" ng-class="form.side == 'SELL' ? 'btn-danger' : 'btn-default'" ng-click="setSide('SELL')">Sell</button>
+                                </span>
+                                <span class="btn-group" ng-show="form.side == 'BUY'">
+                                    <button type="button" class="btn btn-sm" ng-class="form.type == 'STOCK' ? 'btn-primary' : 'btn-default'" ng-click="setType('STOCK')">Stock / ETF</button>
+                                    <button type="button" class="btn btn-sm" ng-class="form.type == 'OPTION' ? 'btn-primary' : 'btn-default'" ng-click="setType('OPTION')">Option</button>
+                                </span>
+                                <button type="button" class="btn btn-sm btn-default" ng-click="ui.rates = !ui.rates">{{ui.rates ? 'Hide rates' : 'Brokerage and tax rates'}}</button>
+                                <span class="text-muted">Brokerage {{rates.brokeragePct}}%, at least ₹{{rates.brokerageMin}}; options ₹{{rates.optionPerLot}} a lot</span>
+                            </p>
+
+                            <div class="mt-rates mt-form" ng-show="ui.rates">
+                                <span class="mt-f"><label>Brokerage %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.brokeragePct" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Minimum ₹ an order</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.brokerageMin" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>But at most % of value</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.brokerageCapPct" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Options ₹ a lot</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.optionPerLot" ng-change="ratesChanged()" /></span>
+                                <br />
+                                <span class="mt-f"><label>STT stock %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.sttStock" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>STT ETF sell %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.sttEtfSell" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>STT option sell %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.sttOptionSell" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Exchange %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.exchange" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Exchange, option %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.exchangeOption" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Stamp duty, buy %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.stampBuy" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>Stamp, option buy %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.stampOptionBuy" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>SEBI fee %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.sebi" ng-change="ratesChanged()" /></span>
+                                <span class="mt-f"><label>GST %</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="rates.gst" ng-change="ratesChanged()" /></span>
+                                <br />
+                                <button type="button" class="btn btn-xs btn-default" ng-click="resetRates()">Back to the standard rates</button>
+                                <span class="text-muted">Kept in this browser. GST is on brokerage + exchange + SEBI fee.</span>
+                            </div>
+
+                            <div class="row">
+                                <form class="col-md-8 mt-form" ng-submit="save()">
+                                    <span class="mt-f"><label>{{form.side == 'BUY' ? 'Buying' : 'Selling'}} date</label>
+                                        <input type="date" class="form-control input-sm" ng-model="form.date" required="required"
+                                               min="{{data.firstOpenDate}}" /></span>
+
+                                    <!-- buy: stock -->
+                                    <span ng-if="form.side == 'BUY' &amp;&amp; form.type == 'STOCK'">
+                                        <span class="mt-f"><label>Stock or ETF</label>
+                                            <input type="text" class="form-control input-sm" style="width:290px" placeholder="Name or ticker" ng-model="form.stock"
+                                                   typeahead-on-select="stockPicked($item)" typeahead-min-length="1" autocomplete="off"
+                                                   uib-typeahead="s as (s.shortName + ' (' + s.ticker + ')') for s in choices($viewValue)" /></span>
+                                        <span class="mt-f"><label>Taxed as</label>
+                                            <select class="form-control input-sm" ng-model="form.kind" ng-change="recalc()">
+                                                <option value="STOCK">Stock</option>
+                                                <option value="ETF">Equity / gold ETF</option>
+                                                <option value="LIQUID">Liquid / gilt ETF</option>
+                                            </select></span>
+                                    </span>
+                                    <!-- buy: option -->
+                                    <span ng-if="form.side == 'BUY' &amp;&amp; form.type == 'OPTION'">
+                                        <span class="mt-f"><label>Underlying</label><input type="text" class="form-control input-sm" style="width:120px" maxlength="14" placeholder="NIFTY" ng-model="form.opt.underlying" /></span>
+                                        <span class="mt-f"><label>Expiry</label><input type="date" class="form-control input-sm" ng-model="form.opt.expiry" /></span>
+                                        <span class="mt-f"><label>Strike</label><input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.opt.strike" /></span>
+                                        <span class="mt-f"><label>Type</label><select class="form-control input-sm" ng-model="form.opt.cp"><option value="CE">Call (CE)</option><option value="PE">Put (PE)</option></select></span>
+                                        <span class="mt-f"><label>Lot size</label><input type="number" step="1" min="1" class="form-control input-sm" ng-model="form.opt.lotSize" ng-change="recalc()" /></span>
+                                        <span class="mt-f"><label>Lots</label><input type="number" step="1" min="1" class="form-control input-sm" ng-model="form.opt.lots" ng-change="recalc()" /></span>
+                                    </span>
+                                    <!-- sell: something the model holds -->
+                                    <span ng-if="form.side == 'SELL'">
+                                        <span class="mt-f"><label>Holding</label>
+                                            <select class="form-control input-sm" style="width:330px" ng-model="form.sellTicker" ng-change="heldPicked()"
+                                                    ng-options="h.ticker as (h.name + ' - ' + (h.qty | number:0) + ' held') for h in data.sellList">
+                                                <option value="">{{data.sellList.length ? 'pick a holding' : 'the model holds no stocks yet'}}</option>
+                                            </select></span>
+                                    </span>
+                                    <br />
+                                    <span class="mt-f"><label>{{form.type == 'OPTION' ? 'Premium ₹' : 'Price ₹'}}</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.price" ng-change="recalc()" /></span>
+                                    <span class="mt-f"><label>Quantity <a href="" ng-show="form.side == 'SELL' &amp;&amp; form.sellTicker" ng-click="sellAll()">all</a></label>
+                                        <input type="number" step="1" min="0" class="form-control input-sm" ng-model="form.qty" ng-change="recalc()"
+                                               ng-readonly="form.side == 'BUY' &amp;&amp; form.type == 'OPTION'" /></span>
+                                    <span class="mt-f" ng-show="form.side == 'BUY' &amp;&amp; form.type == 'STOCK'"><label>or spend up to ₹</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.spend" ng-change="spendChanged()" /></span>
+                                    <br />
+                                    <span class="mt-f"><label>Brokerage ₹</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.brokerage" ng-change="brokerageTyped()" /></span>
+                                    <span class="mt-f"><label>Taxes and fees ₹</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.tax" ng-change="taxTyped()" /></span>
+                                    <span class="mt-f"><label>or taxes as %</label>
+                                        <input type="number" step="any" min="0" class="form-control input-sm" ng-model="form.taxPct" ng-change="taxPctTyped()" /></span>
+                                    <span class="mt-f" ng-show="form.brokerageTyped || form.taxTyped"><label>typed over</label>
+                                        <button type="button" class="btn btn-sm btn-default" ng-click="autoCharges()">Work out again</button></span>
+                                    <br />
+                                    <button type="submit" class="btn btn-sm" ng-class="form.side == 'BUY' ? 'btn-success' : 'btn-danger'" ng-disabled="busy || form.cashAfter &lt; 0 || !isOpen(form.date)">
+                                        {{busy ? 'Saving…' : form.side == 'BUY' ? 'Save buy' : 'Save sell'}}</button>
+                                    <p class="mt-short" ng-show="form.date &amp;&amp; !isOpen(form.date)">That date is locked or a weekend; choose a weekday from {{data.firstOpenDate}} on.</p>
+                                    <p class="text-muted" ng-show="redoes(form.date)">EOD has already run for this date, so saving also redoes its value and returns.</p>
+                                    <p class="text-muted" ng-show="form.type == 'OPTION'">Only bought options (long calls and puts). For one that expired worthless, sell it at price 0.</p>
+                                    <p class="text-muted" ng-show="form.side == 'SELL'">The oldest buy is sold first, as MOSL does.</p>
+                                </form>
+                                <div class="col-md-4">
+                                    <div class="mt-sum" ng-show="form.value || form.value === 0">
+                                        <table style="width:100%">
+                                            <tr><td>Trade value</td><td>{{form.value | number:2}}</td></tr>
+                                            <tr><td>Brokerage</td><td>{{form.brokerage | number:2}}</td></tr>
+                                            <tr><td>Taxes and fees</td><td>{{form.tax | number:2}}</td></tr>
+                                            <tr class="mt-total"><td>{{form.side == 'BUY' ? 'Cash paid' : 'Cash received'}}</td><td>{{form.net | number:2}}</td></tr>
+                                            <tr><td>Cash now</td><td>{{data.cash | number:2}}</td></tr>
+                                            <tr class="mt-total" ng-class="form.cashAfter &lt; 0 ? 'mt-short' : ''"><td>Cash after</td><td>{{form.cashAfter | number:2}}</td></tr>
+                                        </table>
+                                        <p class="mt-short" ng-show="form.cashAfter &lt; 0">Not enough cash in the model.</p>
+                                        <p class="text-muted" ng-hide="form.taxTyped" style="margin:8px 0 0">STT {{form.parts.stt | number:2}}, exchange {{form.parts.exchange | number:2}},
+                                            SEBI {{form.parts.sebi | number:2}}, stamp {{form.parts.stamp | number:2}}, GST {{form.parts.gst | number:2}}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="x_panel" ng-show="data">
+                        <div class="x_title"><h2>Holdings <small>one row per buy</small></h2><div class="clearfix"></div></div>
+                        <div class="x_content mt-scroll">
+                            <p class="form-inline" ng-repeat="h in data.options">
+                                Price of {{h.name}} (now {{h.cmp | number:2}}):
+                                <input type="number" step="any" min="0" class="form-control input-sm" style="width:100px" ng-model="h.newPrice" />
+                                <button type="button" class="btn btn-xs btn-default" ng-disabled="busy || (!h.newPrice &amp;&amp; h.newPrice !== 0)" ng-click="setPrice(h)">Update price</button>
+                                <span class="text-muted">EOD has no option prices, so set it before EOD on days you want the value right.</span>
+                            </p>
+                            <table class="table table-condensed">
+                                <thead><tr><th>Security</th><th>Bought</th><th class="mt-num">Qty</th><th class="mt-num">Price</th><th class="mt-num">Brokerage</th><th class="mt-num">Taxes</th>
+                                    <th class="mt-num">Total cost</th><th class="mt-num">Latest</th><th class="mt-num">Value ₹</th><th class="mt-num">Weight %</th><th class="mt-num">Gain</th><th></th></tr></thead>
+                                <tbody ng-repeat="r in data.lots track by key(r)">
+                                <tr>
+                                    <td><a ng-if="!r.option" ng-href="/public/stockanalysis/{{r.ticker}}" target="_blank" rel="noopener">{{r.name}}</a><span ng-if="r.option">{{r.name}}</span>
+                                        <small class="text-muted" ng-hide="r.option">{{r.ticker}}</small></td>
+                                    <td>{{r.buyDate}}</td>
+                                    <td class="mt-num">{{r.quantity | number:0}}</td><td class="mt-num">{{r.rate | number:2}}</td>
+                                    <td class="mt-num">{{r.brokerage | number:2}}</td><td class="mt-num">{{r.tax | number:2}}</td>
+                                    <td class="mt-num">{{r.totalCost | number:2}}</td><td class="mt-num">{{r.cmp | number:2}}</td><td class="mt-num">{{r.marketValue | number:0}}</td>
+                                    <td class="mt-num">{{r.marketValue / data.total * 100 | number:2}}</td>
+                                    <td class="mt-num" ng-class="r.marketValue &lt; r.totalCost ? 'mt-sell' : 'mt-buy'">{{r.marketValue - r.totalCost | number:0}}</td>
+                                    <td ng-if="!r.open" class="text-muted"><i class="fa fa-lock" title="Older than the last EOD date"></i> locked</td>
+                                    <td ng-if="r.open" style="white-space:nowrap">
+                                        <button type="button" class="btn btn-xs btn-default" ng-click="startEdit(r)">Edit</button>
+                                        <button type="button" class="btn btn-xs btn-default" ng-hide="ui.confirm == key(r)" ng-click="ui.confirm = key(r)">Remove</button>
+                                        <span ng-show="ui.confirm == key(r)">
+                                            <button type="button" class="btn btn-xs btn-danger" ng-disabled="busy" ng-click="confirmRemove(r)">Remove, cash back {{r.totalCost | number:0}}</button>
+                                            <button type="button" class="btn btn-xs btn-default" ng-click="ui.confirm = null">Cancel</button></span>
+                                    </td>
+                                </tr>
+                                <tr class="mt-edit" ng-if="ui.edit == key(r)">
+                                    <td colspan="12" class="form-inline">
+                                        Bought <input type="date" class="form-control input-sm" ng-model="edit.date" />
+                                        Qty <input type="number" step="1" min="1" class="form-control input-sm" ng-model="edit.quantity" ng-change="editValueChanged(r)" />
+                                        Price <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.rate" ng-change="editValueChanged(r)" />
+                                        Brokerage <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.brokerage" />
+                                        Taxes <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.tax" />
+                                        Cost {{editNet(r) | number:2}}
+                                        <button type="button" class="btn btn-xs btn-success" ng-disabled="busy || !isOpen(edit.date)" ng-click="saveEdit(r)">Save</button>
+                                        <button type="button" class="btn btn-xs btn-default" ng-click="ui.edit = null">Cancel</button>
+                                        <div style="margin-top:6px">
+                                            <span ng-if="r.clientFills">Clients got it at {{r.clientFills.low | number:2}}<span ng-show="r.clientFills.low != r.clientFills.high"> to {{r.clientFills.high | number:2}}</span>
+                                                ({{r.clientFills.count}} of {{data.clientTotal}} portfolios).
+                                                <button type="button" class="btn btn-xs btn-default" ng-click="useWorst(r)">Use the worst, {{r.clientFills.worst | number:2}}</button></span>
+                                            <span class="text-muted" ng-if="!r.clientFills &amp;&amp; data.clientTotal">No client trade in MOSL's files for this stock and day.</span>
+                                            <span class="text-muted" ng-show="redoes(edit.date) || r.buyDate == data.eodDate">Saving also redoes the value and returns of {{data.eodDate}}.</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                                </tbody>
+                                <tbody>
+                                <tr><th>MOSL Cash</th><td colspan="7"></td><td class="mt-num"><b>{{data.cash | number:0}}</b></td>
+                                    <td class="mt-num">{{data.cash / data.total * 100 | number:2}}</td><td></td><td></td></tr>
+                                <tr><th>Total</th><td colspan="7"></td><td class="mt-num"><b>{{data.total | number:0}}</b></td><td></td>
+                                    <td class="mt-num" ng-class="data.gain &lt; 0 ? 'mt-sell' : 'mt-buy'">{{data.gain | number:0}}</td><td></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="x_panel" ng-show="data.sold.length">
+                        <div class="x_title"><h2>Sold <small>newest first</small></h2><div class="clearfix"></div></div>
+                        <div class="x_content mt-scroll">
+                            <table class="table table-condensed">
+                                <thead><tr><th>Security</th><th>Bought</th><th>Sold</th><th class="mt-num">Qty</th><th class="mt-num">Total cost</th><th class="mt-num">Sell price</th>
+                                    <th class="mt-num">Brokerage</th><th class="mt-num">Taxes</th><th class="mt-num">Received</th><th class="mt-num">Gain</th><th></th></tr></thead>
+                                <tbody ng-repeat="r in data.sold track by key(r)">
+                                <tr>
+                                    <td><a ng-if="!r.option" ng-href="/public/stockanalysis/{{r.ticker}}" target="_blank" rel="noopener">{{r.name}}</a><span ng-if="r.option">{{r.name}}</span></td>
+                                    <td>{{r.buyDate}}</td><td>{{r.sellDate}}</td>
+                                    <td class="mt-num">{{r.quantity | number:0}}</td><td class="mt-num">{{r.totalCost | number:2}}</td><td class="mt-num">{{r.sellRate | number:2}}</td>
+                                    <td class="mt-num">{{r.brokerageSell | number:2}}</td><td class="mt-num">{{r.taxSell | number:2}}</td><td class="mt-num">{{r.netSell | number:2}}</td>
+                                    <td class="mt-num" ng-class="r.profit &lt; 0 ? 'mt-sell' : 'mt-buy'">{{r.profit | number:0}}</td>
+                                    <td ng-if="!r.open" class="text-muted"><i class="fa fa-lock" title="Older than the last EOD date"></i> locked</td>
+                                    <td ng-if="r.open" style="white-space:nowrap">
+                                        <button type="button" class="btn btn-xs btn-default" ng-click="startEdit(r)">Edit</button>
+                                        <button type="button" class="btn btn-xs btn-default" ng-hide="ui.confirm == key(r)" ng-click="ui.confirm = key(r)">Undo</button>
+                                        <span ng-show="ui.confirm == key(r)">
+                                            <button type="button" class="btn btn-xs btn-danger" ng-disabled="busy" ng-click="confirmRemove(r)">Undo, cash out {{r.netSell | number:0}}</button>
+                                            <button type="button" class="btn btn-xs btn-default" ng-click="ui.confirm = null">Cancel</button></span>
+                                    </td>
+                                </tr>
+                                <tr class="mt-edit" ng-if="ui.edit == key(r)">
+                                    <td colspan="11" class="form-inline">
+                                        Sold <input type="date" class="form-control input-sm" ng-model="edit.date" />
+                                        Price <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.rate" ng-change="editValueChanged(r)" />
+                                        Brokerage <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.brokerage" />
+                                        Taxes <input type="number" step="any" min="0" class="form-control input-sm" ng-model="edit.tax" />
+                                        Received {{editNet(r) | number:2}}
+                                        <button type="button" class="btn btn-xs btn-success" ng-disabled="busy || !isOpen(edit.date)" ng-click="saveEdit(r)">Save</button>
+                                        <button type="button" class="btn btn-xs btn-default" ng-click="ui.edit = null">Cancel</button>
+                                        <div style="margin-top:6px">
+                                            <span ng-if="r.clientFills">Clients got it at {{r.clientFills.low | number:2}}<span ng-show="r.clientFills.low != r.clientFills.high"> to {{r.clientFills.high | number:2}}</span>
+                                                ({{r.clientFills.count}} of {{data.clientTotal}} portfolios).
+                                                <button type="button" class="btn btn-xs btn-default" ng-click="useWorst(r)">Use the worst, {{r.clientFills.worst | number:2}}</button></span>
+                                            <span class="text-muted" ng-if="!r.clientFills &amp;&amp; data.clientTotal">No client trade in MOSL's files for this stock and day.</span>
+                                            <span class="text-muted" ng-show="redoes(edit.date) || r.sellDate == data.eodDate">Saving also redoes the value and returns of {{data.eodDate}}.</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+</body>
+</html>

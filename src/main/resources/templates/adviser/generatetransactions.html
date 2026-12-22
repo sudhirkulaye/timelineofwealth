@@ -13,7 +13,7 @@
 <!--Angular custom filter (for group by) JS-->
 <script src="../../static/custom/angular-filter.js" th:src="@{/custom/angular-filter.js}"></script>
 <!-- custom angular script -->
-<script type="text/javascript" src="../../static/custom/adviser/generatetransactions.js" th:src="@{/custom/adviser/generatetransactions.js(v=20261219c)}"></script>
+<script type="text/javascript" src="../../static/custom/adviser/generatetransactions.js" th:src="@{/custom/adviser/generatetransactions.js(v=20261222)}"></script>
 <style>
     .gt-buy { color: var(--pos); font-weight: bold; }
     .gt-sell { color: var(--neg); font-weight: bold; }
@@ -151,6 +151,8 @@
                                     <th class="gt-num">Price</th>
                                     <th class="gt-num">Model qty</th>
                                     <th class="gt-num" ng-show="mode == 'trades'">New qty</th>
+                                    <th class="gt-num">Value ₹</th>
+                                    <th class="gt-num" ng-show="mode == 'trades'">New value ₹</th>
                                     <th class="gt-num">Current weight %</th>
                                     <th class="gt-num">{{mode == 'trades' ? 'New weight %' : 'Target weight %'}}</th>
                                     <th ng-show="settings.usePlayground"></th>
@@ -162,6 +164,8 @@
                                     <td class="gt-num">{{t.price | number:2}}</td>
                                     <td class="gt-num">{{t.modelQty | number:0}}</td>
                                     <td class="gt-num" ng-show="mode == 'trades'" ng-class="{'gt-buy': t.newQty > t.modelQty, 'gt-sell': t.newQty < t.modelQty}">{{t.newQty | number:0}}</td>
+                                    <td class="gt-num">{{t.modelQty * t.price | number:0}}</td>
+                                    <td class="gt-num" ng-show="mode == 'trades'">{{t.newQty * t.price | number:0}}</td>
                                     <td class="gt-num">{{t.currentWeight | number:2}}</td>
                                     <td class="gt-num">
                                         <span ng-hide="settings.usePlayground">{{t.weight | number:2}}</span>
@@ -177,8 +181,21 @@
                                     <td></td>
                                     <td></td>
                                     <td ng-show="mode == 'trades'"></td>
+                                    <td class="gt-num"><strong>{{modelCash | number:0}}</strong></td>
+                                    <td class="gt-num" ng-show="mode == 'trades'" ng-class="{'text-danger': tradeCashAfter < 0}"><strong>{{tradeCashAfter | number:0}}</strong></td>
                                     <td class="gt-num">{{modelCashWeight | number:2}}</td>
                                     <td class="gt-num" ng-class="{'text-danger': targetCashWeight < 0}"><strong>{{targetCashWeight | number:2}}</strong></td>
+                                    <td ng-show="settings.usePlayground"></td>
+                                </tr>
+                                <tr>
+                                    <th>Total</th>
+                                    <td></td>
+                                    <td></td>
+                                    <td ng-show="mode == 'trades'"></td>
+                                    <th class="gt-num">{{modelTotal | number:0}}</th>
+                                    <th class="gt-num" ng-show="mode == 'trades'">{{tradeTotalAfter | number:0}}</th>
+                                    <td></td>
+                                    <td></td>
                                     <td ng-show="settings.usePlayground"></td>
                                 </tr>
                                 </tbody>
