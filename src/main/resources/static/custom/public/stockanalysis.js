@@ -428,7 +428,6 @@
             $('sa-crumbs').textContent = crumbs.join('  ›  ') || ' ';
             var idx = D.includedIndexName || (D.isNifty50 ? 'NIFTY 50' : '');
             if (idx) { $('sa-index').hidden = false; $('sa-index').textContent = idx; }
-            document.title = (D.shortName || D.name || TICKER) + ' · Stock analysis';
         }
         if (S.live) renderLive();
         else if (O && O.d.length) {

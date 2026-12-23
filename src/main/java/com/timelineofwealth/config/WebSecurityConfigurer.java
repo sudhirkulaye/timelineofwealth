@@ -46,6 +46,7 @@ public class WebSecurityConfigurer extends WebSecurityConfigurerAdapter {
                 .antMatchers("/").permitAll()
                 .antMatchers("/public/**").permitAll()
                 .antMatchers("/userlogin").permitAll()
+                .antMatchers("/robots.txt", "/sitemap.xml").permitAll()
                 .antMatchers("/about").permitAll()
                 .antMatchers("/content/**").permitAll()
                 // monitoring and the API list are for the administrator only

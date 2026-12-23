@@ -1,6 +1,8 @@
 package com.timelineofwealth.controllers;
 
 import com.timelineofwealth.apis.PublicApi;
+import com.timelineofwealth.config.SeoConfig;
+import com.timelineofwealth.dto.NseBse500;
 import com.timelineofwealth.service.CommonService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -116,7 +118,8 @@ public class PublicViewController {
     @RequestMapping(value = "/public/economy")
     public String economy(HttpServletRequest request, Model model){
         logger.debug("Visited /public/economy - " + request.getRemoteAddr());
-        model.addAttribute("title", "Economy and markets");
+        model.addAttribute("title", "Indian economy and stock market outlook");
+        model.addAttribute("description", "India's macro picture and what it means for the stock market, ranked by how much each factor can move the market.");
         return "public/economy";
     }
 
@@ -124,7 +127,8 @@ public class PublicViewController {
     @RequestMapping(value = "/public/consensus")
     public String consensus(HttpServletRequest request, Model model){
         logger.debug("Visited /public/consensus - " + request.getRemoteAddr());
-        model.addAttribute("title", "Analyst Consensus");
+        model.addAttribute("title", "Analyst consensus: earnings upgrades and downgrades in India");
+        model.addAttribute("description", "Which way analysts are revising earnings forecasts for about 500 Indian stocks, week by week, and how prices are reacting.");
         return "public/consensus";
     }
 
@@ -132,7 +136,8 @@ public class PublicViewController {
     @RequestMapping(value = "/public/sectors")
     public String sectors(HttpServletRequest request, Model model){
         logger.debug("Visited /public/sectors - " + request.getRemoteAddr());
-        model.addAttribute("title", "Sectors");
+        model.addAttribute("title", "Indian stock market sectors: outlook and scoreboard");
+        model.addAttribute("description", "Where each Indian sector stands and which way it is heading, with likely winners and losers and what to watch.");
         return "public/sectors";
     }
 
@@ -251,7 +256,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/mftypes - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Mutual fund guide");
+        model.addAttribute("title", "Mutual fund types in India: a plain guide");
+        model.addAttribute("description", "What each type of Indian mutual fund does, in plain words, and what a professional looks at before choosing one.");
         return "public/mftypes";
     }
 
@@ -263,7 +269,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/mflist - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Funds' Performance");
+        model.addAttribute("title", "Mutual fund returns by year: selected Indian funds");
+        model.addAttribute("description", "Year-wise and trailing 1, 3, 5 and 10-year returns of selected Indian mutual funds (growth option), with sector allocation and top holdings.");
         return "public/mflist";
     }
 
@@ -275,7 +282,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/nifty50stats - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "NIFTY-50");
+        model.addAttribute("title", "NIFTY 50 historical returns and PE ratio: 1, 3, 5 and 10 years");
+        model.addAttribute("description", "NIFTY 50 returns since 2000: calendar returns, rolling 1, 3, 5 and 10-year returns with mean, median, best and worst, and the trailing PE ratio against its history.");
         return "public/nifty50stats";
     }
 
@@ -287,7 +295,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/stocklist - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Stocks Fundamentals");
+        model.addAttribute("title", "Indian stock screener: fundamentals, valuation and returns");
+        model.addAttribute("description", "NSE and BSE stocks with market cap, sales and profit growth, margins, ROE, ROCE, debt, PE, PB and price returns.");
         return "public/stocklist";
     }
 
@@ -312,7 +321,13 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/stockanalysis/" + ticker + " - IP Add:  - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Fundamentals of "+ commonService.getStockDetails(ticker).getName());
+        NseBse500 stock = commonService.getStockDetails(ticker); // 404 if there is no such stock
+        String name = stock.getName() != null ? stock.getName() : stock.getTicker();
+        model.addAttribute("name", name);
+        model.addAttribute("title", name + " (" + stock.getTicker() + ") share: analyst targets, results and valuation");
+        model.addAttribute("description", name + ": price chart, analyst consensus and broker target prices, "
+                + "revenue, EBITDA and EPS, and peer comparison.");
+        model.addAttribute("canonical", SeoConfig.address("/public/stockanalysis/" + stock.getTicker()));
         model.addAttribute("ticker", ticker);
         return "public/stockanalysis";
     }
@@ -325,7 +340,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/stockcompare/" + " - IP Add:  - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Stock Comparison ");
+        model.addAttribute("title", "Compare stock fundamentals side by side");
+        model.addAttribute("description", "Compare the fundamentals of up to five Indian stocks side by side on charts.");
         return "public/stockcompare"; 
     }
 
@@ -337,7 +353,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/stockcompareplus/" + " - IP Add:  - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Stock Comparison ");
+        model.addAttribute("title", "Compare stock valuations: PE, price to book, returns");
+        model.addAttribute("description", "Compare up to five Indian stocks on market cap, returns against NIFTY 50, trailing and forward PE, price to book and EV/EBITA.");
         return "public/stockcompareplus";
     }
 
@@ -386,7 +403,8 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/indexreturnstats - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Index Statistics");
+        model.addAttribute("title", "Index returns compared: 1, 3, 5 and 10-year statistics");
+        model.addAttribute("description", "Return statistics of Indian stock market indices since 2000. Source: NSE, BSE.");
         return "public/indexreturnstats";
     }
 

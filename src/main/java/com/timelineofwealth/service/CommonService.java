@@ -11,11 +11,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import org.springframework.cache.annotation.Cacheable;
 
@@ -622,6 +624,15 @@ public class CommonService {
         nseBse500BasicList = null;
     }
 
+    /** Tickers in the NSE 500 or BSE 500, biggest companies first (for sitemap.xml; no watchlist stocks). */
+    public List<String> getIndexTickers() {
+        return stockUniverseRepository.findAllByIsNse500OrIsBse500OrderByMarketcapDesc(1, 1).stream()
+                .map(StockUniverse::getTicker)
+                .filter(t -> t != null && !t.trim().isEmpty())
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
     /**
      * Get Stock Details
      * @param ticker
@@ -640,6 +651,7 @@ public class CommonService {
         } catch (Exception e) {
             System.out.println("Stock " + ticker + " Not in a NSE500 or BSE500 ");
             StockUniverse stock = this.stockUniverseRepository.findByTicker(ticker);
+            if (stock == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown stock symbol");
             dto = new NseBse500(stock);
         }
 

@@ -1,5 +1,26 @@
 <head th:fragment="common-header">
 
+    <!-- "canonical" is set for public pages only (SeoConfig): admin, adviser and sign-in pages are not counted or indexed -->
+    <th:block th:if="${canonical != null}">
+    <link rel="canonical" th:href="${canonical}" />
+    <meta property="og:url" th:content="${canonical}" />
+    <!-- Own visits are not counted: Google Analytics is off on localhost / LAN addresses, and in any browser that has
+         once opened https://sudhirkulaye.com/?notrack=1 (undo with ?notrack=0). Must stay above the Google tag. -->
+    <script>
+      (function () {
+        var host = location.hostname, live = /(^|\.)sudhirkulaye\.com$/.test(host);
+        var choice = /[?&]notrack=([01])(&|$)/.exec(location.search);
+        var off = choice ? choice[1] === '1' : /(^|; )tw-notrack=1(;|$)/.test(document.cookie);
+        // one cookie for www and non-www; browsers keep a cookie 400 days at most, so each visit renews it
+        if (choice || off) {
+          document.cookie = 'tw-notrack=1; path=/; SameSite=Lax; max-age=' + (off ? 34560000 : 0)
+            + (live ? '; domain=.sudhirkulaye.com; Secure' : '');
+        }
+        if (off || !live) window['ga-disable-G-84333MFEW3'] = true;
+        if (choice) alert(off ? 'Visits from this browser are no longer counted in Google Analytics.'
+                              : 'Visits from this browser are counted in Google Analytics again.');
+      })();
+    </script>
     <!-- Google tag (gtag.js) -->
     <script async='async' src="https://www.googletagmanager.com/gtag/js?id=G-84333MFEW3"></script>
     <script>
@@ -9,6 +30,8 @@
 
       gtag('config', 'G-84333MFEW3');
     </script>
+    </th:block>
+    <meta name="robots" content="noindex" th:if="${canonical == null}" />
 
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <!-- Meta, title, CSS, favicons, etc. -->
