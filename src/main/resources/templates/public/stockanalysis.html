@@ -38,6 +38,12 @@
 
                 <div class="tw-tiles sa-tiles" id="sa-tiles"></div>
 
+                <!-- main figures in sentences, written by the server: search engines and AI tools read them -->
+                <section class="tw-card" th:if="${facts != null}">
+                    <h2>At a glance</h2>
+                    <p style="margin:4px 0 0;line-height:1.65"><th:block th:each="s : ${facts.sentences}"><span th:text="${s}">Sentence.</span>&#32;</th:block><span class="tw-muted tw-small" th:text="${'Figures as of ' + facts.asOf + '.'}">As of.</span></p>
+                </section>
+
                 <!-- ===== price ===== -->
                 <section class="tw-card">
                     <div class="sa-bar">

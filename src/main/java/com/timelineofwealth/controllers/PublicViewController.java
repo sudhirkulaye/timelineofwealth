@@ -5,6 +5,7 @@ import com.timelineofwealth.config.SeoConfig;
 import com.timelineofwealth.dto.NseBse500;
 import com.timelineofwealth.service.CommonService;
 import com.timelineofwealth.service.IndexReturnDistributionService;
+import com.timelineofwealth.service.StockFactsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -31,15 +32,18 @@ public class PublicViewController {
     private final CommonService commonService;
     private final PublicApi publicApi;
     private final IndexReturnDistributionService indexReturns;
+    private final StockFactsService stockFacts;
 
     private Date dateToday;
 
     public PublicViewController(CommonService commonService,
                                 PublicApi publicApi,
-                                IndexReturnDistributionService indexReturns){
+                                IndexReturnDistributionService indexReturns,
+                                StockFactsService stockFacts){
         this.commonService = commonService;
         this.publicApi = publicApi;
         this.indexReturns = indexReturns;
+        this.stockFacts = stockFacts;
     }
 
     @RequestMapping(value = "/access-denied")
@@ -293,6 +297,7 @@ public class PublicViewController {
         for (IndexReturnDistributionService.Distribution d : indexReturns.nifty()) {
             model.addAttribute("returns" + d.years, d); // returns1, returns3, returns5, returns10
         }
+        model.addAttribute("questions", indexReturns.questions());
         return "public/nifty50stats";
     }
 
@@ -330,12 +335,14 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/stockanalysis/" + ticker + " - IP Add:  - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        NseBse500 stock = commonService.getStockDetails(ticker); // 404 if there is no such stock
+        NseBse500 stock = commonService.getStock(ticker); // 404 if there is no such stock
         String name = stock.getName() != null ? stock.getName() : stock.getTicker();
         model.addAttribute("name", name);
         model.addAttribute("title", name + " (" + stock.getTicker() + ") share: analyst targets, results and valuation");
-        model.addAttribute("description", name + ": price chart, analyst consensus and broker target prices, "
-                + "revenue, EBITDA and EPS, and peer comparison.");
+        StockFactsService.Facts facts = stockFacts.facts(stock, name);
+        model.addAttribute("facts", facts);
+        model.addAttribute("description", facts != null && facts.description != null ? facts.description
+                : name + ": price chart, analyst consensus and broker target prices, revenue, EBITDA and EPS, and peer comparison.");
         model.addAttribute("canonical", SeoConfig.address("/public/stockanalysis/" + stock.getTicker()));
         model.addAttribute("ticker", ticker);
         return "public/stockanalysis";

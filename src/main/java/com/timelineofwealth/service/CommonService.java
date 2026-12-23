@@ -331,7 +331,7 @@ public class CommonService {
         nseBse500BasicList = this.stockUniverseRepository.findAllByIsNse500OrIsBse500OrderByMarketcapDesc(1,1);
         List<DailyDataS> dailyDataSList = this.dailyDataSRepository.findAllByKeyDate(getSetupDates().getDateToday());
         List<StockPriceMovement> stockPriceMovementList = this.stockPriceMovementRepository.findAll();
-        nseBse500List = new ArrayList<>();
+        List<NseBse500> stocks = new ArrayList<>(); // shared only when complete: other requests read the field
         List<Subindustry> subindustries = this.getSubindustries();
         Map<String, List<String>> watchlistsByTicker = loadWatchlistsByTicker();
         Set<String> existingTickers = nseBse500BasicList.stream()
@@ -383,9 +383,10 @@ public class CommonService {
             nseBse500.setWatchlistNames(watchlistNames);
             nseBse500.setWatchlistsDisplay(String.join(", ", watchlistNames));
 
-            nseBse500List.add(nseBse500);
+            stocks.add(nseBse500);
         }
-        return nseBse500List;
+        nseBse500List = stocks;
+        return stocks;
     }
 
     private final String getLatestFourRecommendations(String ticker, String broker, double cmp) {
@@ -639,12 +640,20 @@ public class CommonService {
      * @return
      */
     public NseBse500 getStockDetails(String ticker) {
-        if (nseBse500List == null) {
-            nseBse500List = getNseBse500();
+        NseBse500 dto = getStock(ticker);
+        dto.setExcelCharts(loadExcelChartsForTicker(ticker)); // reads the company workbook: slow
+        return dto;
+    }
+
+    /** The stock without the workbook charts; 404 if there is no such stock. */
+    public NseBse500 getStock(String ticker) {
+        List<NseBse500> stocks = nseBse500List; // an EOD run may clear the field at any time
+        if (stocks == null) {
+            stocks = getNseBse500();
         }
         NseBse500 dto;
         try {
-            dto = nseBse500List.stream()
+            dto = stocks.stream()
                     .filter(stock -> stock.getTicker().equals(ticker))
                     .collect(Collectors.toList())
                     .get(0);
@@ -654,9 +663,6 @@ public class CommonService {
             if (stock == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown stock symbol");
             dto = new NseBse500(stock);
         }
-
-        // === ADD THIS LINE ===
-        dto.setExcelCharts(loadExcelChartsForTicker(ticker));
         return dto;
     }
 

@@ -19,7 +19,7 @@
                     <h1>Index returns and valuation</h1>
                     <p>How the NIFTY 50, midcap and smallcap indices have returned, and how expensive the NIFTY 50 is<span ng-if="indexConsolidatedStatistics[0]">. Updated {{updated()}}</span>. Source: NSE, BSE.</p>
                     <div class="tw-seg" style="margin-top:10px;flex-wrap:wrap" role="group" aria-label="Go to">
-                        <button type="button" ng-click="go('returns')">Returns</button><button type="button" ng-click="go('compare')">Compare indices</button><button type="button" ng-click="go('valuation')">NIFTY 50 PE</button><button type="button" ng-click="go('calendar')">Calendar returns</button>
+                        <button type="button" ng-click="go('returns')">Returns</button><button type="button" ng-click="go('compare')">Compare indices</button><button type="button" ng-click="go('valuation')">NIFTY 50 PE</button><button type="button" ng-click="go('calendar')">Calendar returns</button><button type="button" ng-click="go('questions')">Questions</button>
                     </div>
                 </header>
 
@@ -142,6 +142,15 @@
                         </table>
                         </div>
                     <p class="tw-muted tw-small" style="margin:8px 0 0">Markets look forward, so a forward PE is often the better measure. It depends on earnings estimates, which are not published consistently, so this page uses the trailing PE.</p>
+                </section>
+
+                <!-- questions and answers, written by the server from the current figures -->
+                <section class="tw-card" id="questions" th:if="${questions != null and !questions.isEmpty()}">
+                    <h2>Common questions</h2>
+                    <th:block th:each="q : ${questions}">
+                        <h3 style="font-size:15px;margin:14px 0 2px" th:text="${q.key}">Question?</h3>
+                        <p style="margin:0" th:text="${q.value}">Answer.</p>
+                    </th:block>
                 </section>
 
                 <!-- calendar returns -->

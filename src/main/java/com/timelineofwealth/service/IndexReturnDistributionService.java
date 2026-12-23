@@ -10,6 +10,9 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -186,6 +189,70 @@ public class IndexReturnDistributionService {
             result.add(copy);
         }
         return result;
+    }
+
+    /** Common questions about the indices with their answers from the current figures, for the index page. */
+    public Map<String, String> questions() {
+        Map<String, String> q = new LinkedHashMap<>();
+        IndexReturns nifty = returns(INDEXES[0][0], INDEXES[0][1]);
+        if (nifty == null) return q;
+        PeStats pe = nifty.pe.get(10);
+        if (pe != null) {
+            q.put("What is the NIFTY 50 PE ratio now?", "The trailing PE of the NIFTY 50 was " + one(pe.current) + " on "
+                    + day(nifty.lastDate) + ". Over the last 10 years its median was " + one(pe.median) + ", the lowest "
+                    + one(pe.min) + " and the highest " + one(pe.max) + ".");
+        }
+        Distribution ten = period(nifty, 10), five = period(nifty, 5), one = period(nifty, 1);
+        if (ten != null) {
+            q.put("What is the average 10-year return of the NIFTY 50?", "Over all 10-year periods since 2000, the NIFTY 50 returned "
+                    + one(ten.mean) + "% a year on average, before dividends. The best 10 years gave " + one(ten.max) + "% a year ("
+                    + span(ten.maxFrom, ten.maxTo) + ") and the worst " + one(ten.min) + "% (" + span(ten.minFrom, ten.minTo) + ").");
+        }
+        if (ten != null && five != null) {
+            q.put("Has the NIFTY 50 ever lost money over 5 or 10 years?", (ten.min > 0
+                    ? "Not over 10 years: every 10-year period since 2000 ended with a gain. "
+                    : "Yes: " + one(100 - ten.positivePct) + "% of the 10-year periods since 2000 ended with a loss. ")
+                    + (five.min > 0 ? "Every 5-year period also ended with a gain." : "Over 5 years it did, but rarely: "
+                    + one(100 - five.positivePct) + "% of the periods ended with a loss, the worst " + one(five.min) + "% a year ("
+                    + span(five.minFrom, five.minTo) + ")."));
+        }
+        if (one != null) {
+            q.put("What is the worst 1-year return of the NIFTY 50?", "It was " + one(one.min) + "%, from " + day(one.minFrom) + " to "
+                    + day(one.minTo) + ". The best 1-year return was " + one(one.max) + "%, from " + day(one.maxFrom) + " to " + day(one.maxTo)
+                    + ". " + one(one.positivePct) + "% of all 1-year periods since 2000 ended with a gain.");
+        }
+        List<String> parts = new ArrayList<>();
+        String from = null;
+        for (IndexReturns r : comparison()) {
+            Distribution d = period(r, 10);
+            if (d == null) continue;
+            from = d.dataFrom;
+            parts.add("the " + r.name + " " + one(d.mean) + "% a year (worst " + one(d.min) + "%)");
+        }
+        if (parts.size() == 3) {
+            q.put("Do midcap and smallcap indices return more than the NIFTY 50?", "Over all 10-year periods since "
+                    + LocalDate.parse(from).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)) + ", the average return was: "
+                    + parts.get(0) + ", " + parts.get(1) + " and " + parts.get(2) + ". Midcap and smallcap returns also varied more from period to period.");
+        }
+        return q;
+    }
+
+    private static Distribution period(IndexReturns r, int years) {
+        for (Distribution d : r.periods) if (d.years == years) return d;
+        return null;
+    }
+
+    private static String one(double v) {
+        return String.format(Locale.ENGLISH, "%.1f", v);
+    }
+
+    private static String day(String date) {
+        return LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH));
+    }
+
+    private static String span(String from, String to) {
+        DateTimeFormatter month = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
+        return LocalDate.parse(from).format(month) + " to " + LocalDate.parse(to).format(month);
     }
 
     private static BigDecimal scaled(double v, int places) {
