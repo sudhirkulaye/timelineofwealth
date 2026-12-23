@@ -6,8 +6,8 @@
 <script src="../../static/custom/angular-filter.js" th:src="@{/custom/angular-filter.js}"></script>
 <!-- charts: Apache ECharts + shared themed helper -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="../../static/custom/twcharts.js" th:src="@{/custom/twcharts.js}"></script>
-<script type="text/javascript" src="../../static/custom/public/nifty50stats.js" th:src="@{/custom/public/nifty50stats.js}"></script>
+<script src="../../static/custom/twcharts.js" th:src="@{/custom/twcharts.js(v=20261223b)}"></script>
+<script type="text/javascript" src="../../static/custom/public/nifty50stats.js" th:src="@{/custom/public/nifty50stats.js(v=20261223c)}"></script>
 <div class="container body">
     <div class="main_container">
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
@@ -16,26 +16,108 @@
         <div class="right_col" role="main">
             <div class="tw-page">
                 <header class="tw-head">
-                    <h1>NIFTY 50 statistics</h1>
-                    <p>Return and valuation history of the NIFTY 50 since 1 Jan 2000<span ng-if="indexConsolidatedStatistics[0]">, updated {{updated()}}</span>. Source: NSE, BSE.</p>
+                    <h1>Index returns and valuation</h1>
+                    <p>How the NIFTY 50, midcap and smallcap indices have returned, and how expensive the NIFTY 50 is<span ng-if="indexConsolidatedStatistics[0]">. Updated {{updated()}}</span>. Source: NSE, BSE.</p>
+                    <div class="tw-seg" style="margin-top:10px;flex-wrap:wrap" role="group" aria-label="Go to">
+                        <button type="button" ng-click="go('returns')">Returns</button><button type="button" ng-click="go('compare')">Compare indices</button><button type="button" ng-click="go('valuation')">NIFTY 50 PE</button><button type="button" ng-click="go('calendar')">Calendar returns</button>
+                    </div>
                 </header>
 
                 <div class="tw-tiles" style="margin-bottom:18px" ng-if="indexConsolidatedStatistics[0]">
-                    <div class="tw-tile"><div class="tl">Current trailing PE</div><div class="tv">{{indexConsolidatedStatistics[0].currentPe | number:1}}x</div>
+                    <div class="tw-tile"><div class="tl">NIFTY 50 PE now</div><div class="tv">{{indexConsolidatedStatistics[0].currentPe | number:1}}x</div>
                         <div class="ts">10-yr median {{indexConsolidatedStatistics[0].medianPe10yr | number:1}}x</div></div>
-                    <div class="tw-tile"><div class="tl">1-yr return, median</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns1yr*100 | number:1}}%</div>
+                    <div class="tw-tile"><div class="tl">NIFTY 50 1-yr return, median</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns1yr*100 | number:1}}%</div>
                         <div class="ts">std dev {{indexConsolidatedStatistics[0].standardDeviation1yr*100 | number:1}}%</div></div>
-                    <div class="tw-tile"><div class="tl">5-yr return, median (a.a.)</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns5yr*100 | number:1}}%</div>
+                    <div class="tw-tile"><div class="tl">NIFTY 50 5-yr return, median a year</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns5yr*100 | number:1}}%</div>
                         <div class="ts">std dev {{indexConsolidatedStatistics[0].standardDeviation5yr*100 | number:1}}%</div></div>
-                    <div class="tw-tile"><div class="tl">10-yr return, median (a.a.)</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns10yr*100 | number:1}}%</div>
+                    <div class="tw-tile"><div class="tl">NIFTY 50 10-yr return, median a year</div><div class="tv">{{indexConsolidatedStatistics[0].medianReturns10yr*100 | number:1}}%</div>
                         <div class="ts">std dev {{indexConsolidatedStatistics[0].standardDeviation10yr*100 | number:1}}%</div></div>
                 </div>
 
-                <!-- PE chart -->
-                <section class="tw-card">
+                <!-- bell curve of returns: text from the server (search engines read it), chart from getindexreturndistribution -->
+                <section class="tw-card" id="returns" th:if="${returns10 != null and returns5 != null and returns3 != null and returns1 != null}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+                        <div style="flex:1 1 420px">
+                            <h2>Returns over 1, 3, 5 and 10 years</h2>
+                            <p style="margin:0 0 6px">Over every 10-year period since 2000, the NIFTY 50 returned
+                                <b><span th:text="${#numbers.formatDecimal(returns10.mean,1,1)}">12.6</span>% a year on average</b>. The worst 10 years gave
+                                <span th:text="${#numbers.formatDecimal(returns10.min,1,1)}">3.8</span>% a year and the best
+                                <span th:text="${#numbers.formatDecimal(returns10.max,1,1)}">20.6</span>%.</p>
+                            <p class="tw-sub" style="margin:0">Average for other periods: 5 years
+                                <span th:text="${#numbers.formatDecimal(returns5.mean,1,1)}">12</span>% a year (<span th:text="${#numbers.formatDecimal(returns5.min,1,1)}">-1</span>% to <span th:text="${#numbers.formatDecimal(returns5.max,1,1)}">40</span>%),
+                                3 years <span th:text="${#numbers.formatDecimal(returns3.mean,1,1)}">12</span>% a year (<span th:text="${#numbers.formatDecimal(returns3.min,1,1)}">-15</span>% to <span th:text="${#numbers.formatDecimal(returns3.max,1,1)}">50</span>%),
+                                1 year <span th:text="${#numbers.formatDecimal(returns1.mean,1,1)}">14</span>% (<span th:text="${#numbers.formatDecimal(returns1.min,1,1)}">-55</span>% to <span th:text="${#numbers.formatDecimal(returns1.max,1,1)}">100</span>%).</p>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" ng-if="bellIndex">
+                            <select class="form-control" style="width:auto" aria-label="Index" ng-model="pick.ticker" ng-change="setIndex(pick.ticker)"
+                                    ng-options="i.ticker as i.name for i in indexes"></select>
+                            <div class="tw-seg" role="group" aria-label="Holding period">
+                                <button type="button" ng-repeat="p in bellIndex.periods" ng-class="{on: bell.years == p.years}" ng-click="setBell(p.years)">{{p.years}}Y</button>
+                            </div>
+                        </div>
+                    </div>
+                    <h3 style="font-size:15px;margin:16px 0 0" ng-if="bell">{{bellIndex.name}}: {{bell.years}}-year returns{{bell.years > 1 ? ', % a year' : ''}}
+                        <span class="tw-muted tw-small">since {{year(bell.dataFrom)}}</span></h3>
+                    <p class="tw-muted tw-small" style="margin:2px 0 0" ng-if="bell">Bar height = share of all {{bell.years}}-year periods with that return. Shaded = average &#177; 1 standard deviation.</p>
+                    <div id="n50-bell" style="margin-top:6px"></div>
+                    <div class="tw-scroll" style="margin-top:12px" ng-if="bell">
+                        <table class="table tw-heat" style="margin:0">
+                            <thead><tr><th>{{bellIndex.name}}</th><th>Average</th><th>Median</th><th>Worst</th><th>Best</th><th>Std dev</th><th>Latest</th><th>Periods with a gain</th></tr></thead>
+                            <tbody>
+                            <tr ng-repeat="d in bellIndex.periods" ng-click="setBell(d.years)" ng-style="{'background-color': d.years == bell.years ? 'var(--chip)' : '', cursor: 'pointer'}">
+                                <td><b>{{d.years}} year{{d.years > 1 ? 's' : ''}}</b></td>
+                                <td>{{d.mean | number:1}}%</td>
+                                <td>{{d.median | number:1}}%</td>
+                                <td class="tw-neg">{{d.min | number:1}}%<div class="tw-muted tw-small">{{span(d.minFrom, d.minTo)}}</div></td>
+                                <td class="tw-pos">{{d.max | number:1}}%<div class="tw-muted tw-small">{{span(d.maxFrom, d.maxTo)}}</div></td>
+                                <td>{{d.sd | number:1}}%</td>
+                                <td>{{d.latest | number:1}}%<div class="tw-muted tw-small">higher than {{d.belowLatestPct | number:0}}%</div></td>
+                                <td>{{d.positivePct | number:0}}%</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <h3 style="font-size:15px;margin:18px 0 2px" ng-if="bell">{{bell.years}}-year return over time</h3>
+                    <p class="tw-muted tw-small" style="margin:0" ng-if="bell">Each point is the return of the {{bell.years}} year{{bell.years > 1 ? 's' : ''}} ending that week. Shaded = average &#177; 1 standard deviation.</p>
+                    <div id="n50-rolling" style="margin-top:6px"></div>
+                    <p class="tw-muted tw-small" style="margin:10px 0 0">Every trading day is counted as the end of one period, so neighbouring periods overlap. Price returns without dividends; 3, 5 and 10-year figures are annualised. The dashed bell curve is a guide only: real returns do not follow it exactly. Past returns do not predict future returns.</p>
+                </section>
+
+                <!-- all indices over the same years -->
+                <section class="tw-card" id="compare" ng-if="compare.length &amp;&amp; bell">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+                        <div style="flex:1 1 420px">
+                            <h2>Indices compared: {{bell.years}}-year returns{{bell.years > 1 ? ', % a year' : ''}}</h2>
+                            <p class="tw-sub" style="margin:0">All measured over the same years, since {{monthYear(compare[0].periods[0].dataFrom)}}, so the NIFTY 50 figures differ from those above.</p>
+                        </div>
+                        <div class="tw-seg" role="group" aria-label="Holding period">
+                            <button type="button" ng-repeat="p in bellIndex.periods" ng-class="{on: bell.years == p.years}" ng-click="setBell(p.years)">{{p.years}}Y</button>
+                        </div>
+                    </div>
+                    <div class="tw-scroll" style="margin-top:10px">
+                        <table class="table tw-heat" style="margin:0">
+                            <thead><tr><th>Index</th><th>Average</th><th>Median</th><th>Worst</th><th>Best</th><th>Std dev</th><th>Latest</th><th>Periods with a gain</th></tr></thead>
+                            <tbody>
+                            <tr ng-repeat="i in compare">
+                                <td><b>{{i.name}}</b></td>
+                                <td>{{period(i).mean | number:1}}%</td>
+                                <td>{{period(i).median | number:1}}%</td>
+                                <td class="tw-neg">{{period(i).min | number:1}}%<div class="tw-muted tw-small">{{span(period(i).minFrom, period(i).minTo)}}</div></td>
+                                <td class="tw-pos">{{period(i).max | number:1}}%<div class="tw-muted tw-small">{{span(period(i).maxFrom, period(i).maxTo)}}</div></td>
+                                <td>{{period(i).sd | number:1}}%</td>
+                                <td>{{period(i).latest | number:1}}%</td>
+                                <td>{{period(i).positivePct | number:0}}%</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- PE chart and statistics -->
+                <section class="tw-card" id="valuation">
                     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
                         <div>
-                            <h2>Trailing PE and index level</h2>
+                            <h2>NIFTY 50: trailing PE and index level</h2>
                             <p class="tw-sub" style="margin:0">How expensive the index is: a high PE means it is expensive, or that the market expects strong earnings growth.</p>
                         </div>
                         <div class="tw-seg" role="group" aria-label="Range">
@@ -43,36 +125,9 @@
                         </div>
                     </div>
                     <div id="n50-pe-chart" style="margin-top:8px"></div>
-                    <p class="tw-muted tw-small" style="margin:8px 0 0">Markets look forward, so a forward PE is often the better measure. It depends on earnings estimates, which are not published consistently, so this page uses the trailing PE.</p>
-                </section>
-
-                <div class="tw-grid2">
-                    <!-- return statistics -->
-                    <section class="tw-card">
-                        <h2>Return statistics</h2>
-                        <p class="tw-sub">Rolling returns; 3, 5 and 10-year figures are annualised.</p>
-                        <div class="tw-scroll">
-                        <table class="table tw-heat" style="margin:0">
-                            <thead><tr><th>Period</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std dev</th></tr></thead>
-                            <tbody>
-                            <tr ng-repeat="p in [['1 year','1yr','Jan-08 to Jan-09','Apr-03 to Apr-04'],['3 years','3yr','Apr-00 to Apr-03','May-03 to May-06'],['5 years','5yr','Nov-07 to Nov-12','Oct-02 to Oct-07'],['10 years','10yr','Dec-07 to Dec-17','May-03 to May-13']]">
-                                <td>{{p[0]}}</td>
-                                <td>{{indexConsolidatedStatistics[0]['meanReturns' + p[1]]*100 | number:1}}%</td>
-                                <td>{{indexConsolidatedStatistics[0]['medianReturns' + p[1]]*100 | number:1}}%</td>
-                                <td title="{{p[2]}}" class="tw-neg">{{indexConsolidatedStatistics[0]['minimumReturns' + p[1]]*100 | number:1}}%<div class="tw-muted tw-small">{{p[2]}}</div></td>
-                                <td title="{{p[3]}}" class="tw-pos">{{indexConsolidatedStatistics[0]['maximumReturns' + p[1]]*100 | number:1}}%<div class="tw-muted tw-small">{{p[3]}}</div></td>
-                                <td>{{indexConsolidatedStatistics[0]['standardDeviation' + p[1]]*100 | number:1}}%</td>
-                            </tr>
-                            </tbody>
-                        </table>
-                        </div>
-                    </section>
-
-                    <!-- PE statistics -->
-                    <section class="tw-card">
-                        <h2>Trailing PE statistics</h2>
-                        <p class="tw-sub">Current PE {{indexConsolidatedStatistics[0].currentPe | number:2}}x.</p>
-                        <div class="tw-scroll">
+                    <h3 style="font-size:15px;margin:18px 0 2px">PE now against its history</h3>
+                    <p class="tw-sub" style="margin:0 0 6px">Current PE {{indexConsolidatedStatistics[0].currentPe | number:1}}x. Since April 2021 NSE uses consolidated earnings, which lowered the PE, so older figures are not fully comparable.</p>
+                    <div class="tw-scroll">
                         <table class="table tw-heat" style="margin:0">
                             <thead><tr><th>Period</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th></tr></thead>
                             <tbody>
@@ -86,12 +141,12 @@
                             </tbody>
                         </table>
                         </div>
-                    </section>
-                </div>
+                    <p class="tw-muted tw-small" style="margin:8px 0 0">Markets look forward, so a forward PE is often the better measure. It depends on earnings estimates, which are not published consistently, so this page uses the trailing PE.</p>
+                </section>
 
                 <!-- calendar returns -->
-                <section class="tw-card">
-                    <h2>Calendar returns</h2>
+                <section class="tw-card" id="calendar">
+                    <h2>NIFTY 50: calendar returns</h2>
                     <p class="tw-sub">Monthly and annual price returns of the NIFTY 50.</p>
                     <div class="tw-scroll">
                     <table class="table tw-heat" style="margin:0;font-size:12.5px">

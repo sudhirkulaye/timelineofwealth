@@ -1881,7 +1881,8 @@ public class CommonService {
 
                     java.sql.Date targetDate = java.sql.Date.valueOf(date.toLocalDate().plusDays(365));
                     Double forwardEps = null;
-                    for (int i = 0; i < epsDates.size(); i++) {
+                    // before the workbook's first quarter there is no EPS for that day (the first one is years later)
+                    for (int i = 0; i < epsDates.size() && !targetDate.before(epsDates.get(0)); i++) {
                         if (!epsDates.get(i).before(targetDate)) {
                             forwardEps = epsValues.get(i);
                             break;

@@ -16,7 +16,10 @@ module.controller('IndexStatController', function($scope, $http, $filter) {
     };
 
     $http.get(urlBase + "/getindexmonthlyreturns/NIFTY").then(function (response) {
-        $scope.indexMonthlyReturns = (response && response.data) || [];
+        // the data starts on 30 Dec 1999, so 1999 has no returns: leave out a year without any
+        $scope.indexMonthlyReturns = ((response && response.data) || []).filter(function (r) {
+            return $scope.months.some(function (m) { return r[m + 'Return']; });
+        });
     });
     $http.get(urlBase + "/getindexvaluation").then(function (response) {
         $scope.indexStatRecords = (response && response.data) || [];
@@ -25,6 +28,57 @@ module.controller('IndexStatController', function($scope, $http, $filter) {
     $http.get(urlBase + "/getindexstatistics").then(function (response) {
         $scope.indexConsolidatedStatistics = (response && response.data) || [];
     });
+
+    // bell curve: how often each level of return occurred over every 1, 3, 5 or 10-year period of the chosen index
+    $scope.indexes = [];
+    $scope.pick = { ticker: 'NIFTY' };
+    var bellYears = 10;
+    $scope.setBell = function (y) {
+        var periods = $scope.bellIndex.periods;
+        $scope.bell = periods.filter(function (d) { return d.years === y; })[0] || periods[periods.length - 1];
+        bellYears = y; // kept when another index has no such period
+        if (window.TwChart) TwChart.bell('n50-bell', $scope.bell);
+        drawRolling($scope.bellIndex.ticker, $scope.bell);
+    };
+    // the same returns over time, against the average and the +/- 1 std dev band
+    var rolling = {};
+    function drawRolling(ticker, d) {
+        var key = ticker + d.years;
+        if (!rolling[key]) {
+            $http.get(urlBase + "/getindexrollingreturns", { params: { index: ticker, years: d.years } }).then(function (response) {
+                rolling[key] = response.data;
+                if (rolling[key].dates && $scope.bellIndex.ticker === ticker && $scope.bell === d) drawRolling(ticker, d);
+            });
+            return;
+        }
+        TwChart.band('n50-rolling', {
+            labels: rolling[key].dates, data: rolling[key].returns, name: d.years + '-year return', mean: d.mean, sd: d.sd,
+            fmt: function (v, axis) { return Number(v).toFixed(axis ? 0 : 1) + '%'; }
+        }, 260);
+    }
+    $scope.setIndex = function (ticker) {
+        $scope.bellIndex = $scope.indexes.filter(function (i) { return i.ticker === ticker; })[0];
+        if ($scope.bellIndex) $scope.setBell(bellYears);
+    };
+    $scope.span = function (from, to) { return TwChart.dShort(from) + ' to ' + TwChart.dShort(to); };
+    // the data starts on the last trading day of 1999: that is "since 2000"
+    $scope.year = function (from) { return from.slice(5, 7) === '12' ? +from.slice(0, 4) + 1 : from.slice(0, 4); };
+    $http.get(urlBase + "/getindexreturndistribution").then(function (response) {
+        $scope.indexes = (response && response.data) || [];
+        $scope.setIndex($scope.pick.ticker);
+        // links such as #valuation: the browser jumped before the charts above it had their height
+        if (location.hash) setTimeout(function () { $scope.go(location.hash.slice(1)); }, 600);
+    });
+
+    // all indices over the same years, for the holding period chosen above
+    $scope.compare = [];
+    $http.get(urlBase + "/getindexcomparison").then(function (response) { $scope.compare = (response && response.data) || []; });
+    $scope.period = function (index) { return index.periods.filter(function (d) { return d.years === $scope.bell.years; })[0]; };
+    $scope.monthYear = function (from) { return $filter('date')(new Date(from), 'MMMM yyyy'); };
+    $scope.go = function (id) {
+        var el = document.getElementById(id);
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.pageYOffset - 80, behavior: 'smooth' }); // below the top bar
+    };
 
     $scope.setYears = function (y) { $scope.yearFilter = y; drawChart(); };
 

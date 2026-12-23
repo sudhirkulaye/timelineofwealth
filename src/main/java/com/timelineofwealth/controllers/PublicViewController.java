@@ -4,8 +4,11 @@ import com.timelineofwealth.apis.PublicApi;
 import com.timelineofwealth.config.SeoConfig;
 import com.timelineofwealth.dto.NseBse500;
 import com.timelineofwealth.service.CommonService;
+import com.timelineofwealth.service.IndexReturnDistributionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
@@ -27,13 +30,16 @@ public class PublicViewController {
     private final Logger logger = LoggerFactory.getLogger(PublicViewController.class);
     private final CommonService commonService;
     private final PublicApi publicApi;
+    private final IndexReturnDistributionService indexReturns;
 
     private Date dateToday;
 
     public PublicViewController(CommonService commonService,
-                                PublicApi publicApi){
+                                PublicApi publicApi,
+                                IndexReturnDistributionService indexReturns){
         this.commonService = commonService;
         this.publicApi = publicApi;
+        this.indexReturns = indexReturns;
     }
 
     @RequestMapping(value = "/access-denied")
@@ -282,8 +288,11 @@ public class PublicViewController {
         logger.debug(String.format("Visited /public/nifty50stats - " + ipAddress + ", browser - " + browser + ", OS - " + os));
         dateToday = publicApi.getSetupDates().getDateToday();
         model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "NIFTY 50 historical returns and PE ratio: 1, 3, 5 and 10 years");
-        model.addAttribute("description", "NIFTY 50 returns since 2000: calendar returns, rolling 1, 3, 5 and 10-year returns with mean, median, best and worst, and the trailing PE ratio against its history.");
+        model.addAttribute("title", "NIFTY 50, midcap and smallcap index returns and NIFTY PE ratio history");
+        model.addAttribute("description", "NIFTY 50, BSE MidCap and BSE SmallCap returns over every 1, 3, 5 and 10-year period: average, best, worst and bell curve. NIFTY 50 PE ratio history and calendar returns since 2000.");
+        for (IndexReturnDistributionService.Distribution d : indexReturns.nifty()) {
+            model.addAttribute("returns" + d.years, d); // returns1, returns3, returns5, returns10
+        }
         return "public/nifty50stats";
     }
 
@@ -395,17 +404,10 @@ public class PublicViewController {
         return "public/retirementfundlasting";
     }
 
+    /** Now part of the index page. A relative address: behind Cloudflare a full one would point to http. */
     @RequestMapping(value = "/public/indexreturnstats")
-    public String indexReturnStats(HttpServletRequest request, Model model){
-        String ipAddress = request.getRemoteAddr();
-        String browser = request.getHeader("User-Agent");
-        String os = System.getProperty("os.name");
-        logger.debug(String.format("Visited /public/indexreturnstats - " + ipAddress + ", browser - " + browser + ", OS - " + os));
-        dateToday = publicApi.getSetupDates().getDateToday();
-        model.addAttribute("dateToday", dateToday);
-        model.addAttribute("title", "Index returns compared: 1, 3, 5 and 10-year statistics");
-        model.addAttribute("description", "Return statistics of Indian stock market indices since 2000. Source: NSE, BSE.");
-        return "public/indexreturnstats";
+    public ResponseEntity<Void> indexReturnStats(){
+        return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY).header("Location", "/public/nifty50stats").build();
     }
 
     @RequestMapping(value = "/public/benchmarkreturns")

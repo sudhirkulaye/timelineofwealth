@@ -1,5 +1,6 @@
 package com.timelineofwealth.apis;
 
+import com.timelineofwealth.service.IndexReturnDistributionService;
 import com.timelineofwealth.dto.*;
 import com.timelineofwealth.dto.IndexMonthlyReturnsDTO;
 import com.timelineofwealth.entities.*;
@@ -18,6 +19,11 @@ import java.util.Map;
 @RestController
 @RequestMapping(value = "public/api/")
 public class PublicApi {
+    @org.springframework.beans.factory.annotation.Autowired
+    private IndexReturnDistributionService indexReturnDistributionService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.timelineofwealth.service.StockValuationSeriesService stockValuationSeriesService;
+
     private final Logger logger = LoggerFactory.getLogger(PublicApi.class);
     private final CommonService commonService;
 
@@ -132,13 +138,38 @@ public class PublicApi {
     @RequestMapping(value = "/getindexstatistics", method = RequestMethod.GET)
     public List<IndexStatistics> getIndexStatistics(){
         logger.debug(String.format("Call public/api/getindexstatistics"));
-        return commonService.getIndexReturnStatistics("NIFTY");
+        return indexReturnDistributionService.refresh(commonService.getIndexReturnStatistics("NIFTY"));
+    }
+
+    /** Bell curves of index returns over every 1, 3, 5 and 10-year holding period. */
+    @RequestMapping(value = "/getindexreturndistribution", method = RequestMethod.GET)
+    public List<IndexReturnDistributionService.IndexReturns> getIndexReturnDistribution(){
+        return indexReturnDistributionService.all();
+    }
+
+    /** The return figures of all indices over the same years, for the comparison table. */
+    @RequestMapping(value = "/getindexcomparison", method = RequestMethod.GET)
+    public List<IndexReturnDistributionService.IndexReturns> getIndexComparison(){
+        return indexReturnDistributionService.comparison();
+    }
+
+    /** The same returns week by week, for the chart over time. */
+    @RequestMapping(value = "/getindexrollingreturns", method = RequestMethod.GET)
+    public IndexReturnDistributionService.Rolling getIndexRollingReturns(@RequestParam String index, @RequestParam int years){
+        IndexReturnDistributionService.Rolling r = indexReturnDistributionService.rolling(index, years);
+        return r != null ? r : new IndexReturnDistributionService.Rolling();
+    }
+
+    /** Weekly trailing PE and price to book of a stock, with the NIFTY 50 PE. */
+    @RequestMapping(value = "/getstockvaluationseries/{ticker}", method = RequestMethod.GET)
+    public Map<String, Object> getStockValuationSeries(@PathVariable String ticker){
+        return stockValuationSeriesService.weekly(ticker);
     }
 
     @RequestMapping(value = "/getindexreturnstats", method = RequestMethod.GET)
     public List<IndexStatistics> getindexreturnstats(){
         logger.debug(String.format("Call public/api/getindexreturnstats"));
-        return commonService.getIndexReturnStatistics("ALL");
+        return indexReturnDistributionService.refresh(commonService.getIndexReturnStatistics("ALL"));
     }
 
     @RequestMapping(value = "/getpricehistory", method = RequestMethod.GET)

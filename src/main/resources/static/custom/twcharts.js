@@ -200,7 +200,148 @@
         });
     }
 
-    function draw(rec) { rec.chart.setOption(build(rec), true); }
+    function draw(rec) { rec.chart.setOption((rec.build || build)(rec), true); }
+
+    /*
+     * TwChart.bell(el, d): bars = share of periods in each return band, dashed normal curve, shaded average +/- 1
+     * std dev, lines for the average and the latest period. d = one entry of /public/api/getindexreturndistribution.
+     */
+    function buildBell(rec) {
+        var d = rec.cfg, P = pal(), w = d.barWidth, bars = d.bars, x0 = bars[0].from, x1 = bars[bars.length - 1].to;
+        var curve = [], i, x;
+        for (i = 0; i <= 120; i++) {
+            x = x0 + (x1 - x0) * i / 120;
+            curve.push([x, 100 * w * Math.exp(-0.5 * Math.pow((x - d.mean) / d.sd, 2)) / (d.sd * Math.sqrt(2 * Math.PI))]);
+        }
+        var pct = function (v) { return Number(v).toFixed(1) + '%'; };
+        // the two labels sit on opposite sides, so they do not cover each other when the values are close
+        var mark = function (name, v, col, right) {
+            return { xAxis: v, lineStyle: { color: col, type: 'solid', width: 2 },
+                     label: { formatter: name + ' ' + pct(v), color: col, fontFamily: P.font, fontSize: 12, fontWeight: 600,
+                              position: 'end', align: right ? 'left' : 'right' } };
+        };
+        return {
+            animation: false, textStyle: { fontFamily: P.font },
+            grid: { left: 8, right: 18, top: 28, bottom: 26, containLabel: true },
+            tooltip: {
+                trigger: 'item', backgroundColor: P.surface, borderColor: P.grid, borderWidth: 1, padding: [8, 10],
+                textStyle: { color: P.ink, fontFamily: P.font, fontSize: 12 },
+                formatter: function (p) {
+                    var b = bars[p.dataIndex];
+                    return p.seriesIndex !== 0 || !b ? '' : 'Return of ' + b.from + '% to ' + b.to + '%' + (d.years > 1 ? ' a year' : '') +
+                        '<br><b>' + pct(b.pct) + '</b> of all ' + (d.period || d.years + '-year') + ' periods';
+                }
+            },
+            xAxis: { type: 'value', min: x0, max: x1, name: (d.period || d.years + '-year') + ' return' + (d.years > 1 ? ', % a year' : ', %'),
+                     nameLocation: 'middle', nameGap: 28, nameTextStyle: { color: P.muted, fontSize: 11 },
+                     axisLabel: { color: P.muted, fontSize: 11, hideOverlap: true, formatter: '{value}%' },
+                     splitLine: { show: false }, axisLine: { lineStyle: { color: P.axis } }, axisTick: { show: false } },
+            yAxis: { type: 'value', axisLine: { show: false, onZero: false }, axisTick: { show: false },
+                     axisLabel: { color: P.muted, fontSize: 11, formatter: '{value}%' }, splitLine: { lineStyle: { color: P.grid } } },
+            series: [{
+                type: 'custom', data: bars.map(function (b) { return [b.from, b.to, b.pct]; }), encode: { x: [0, 1], y: 2 }, z: 2,
+                itemStyle: { color: alpha(P.series[0], 0.6) },
+                renderItem: function (params, api) {
+                    var a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), 0]);
+                    return { type: 'rect', shape: { x: a[0] + 1, y: a[1], width: Math.max(b[0] - a[0] - 2, 1), height: b[1] - a[1], r: [3, 3, 0, 0] },
+                             style: { fill: alpha(P.series[0], 0.6) }, emphasis: { style: { fill: P.series[0] } } };
+                }
+            }, {
+                type: 'line', data: curve, showSymbol: false, silent: true, z: 3,
+                lineStyle: { color: P.ink2, type: 'dashed', width: 1.6 }, itemStyle: { color: P.ink2 },
+                markArea: { silent: true, itemStyle: { color: alpha(P.series[0], 0.08) },
+                            data: [[{ xAxis: Math.max(d.mean - d.sd, x0) }, { xAxis: Math.min(d.mean + d.sd, x1) }]] },
+                markLine: { silent: true, symbol: 'none',
+                            data: [mark('Average', d.mean, P.ink, d.mean >= d.latest), mark('Latest', d.latest, P.series[1], d.latest > d.mean)] }
+            }]
+        };
+    }
+    function mount(el, cfg, builder, height) {
+        if (typeof el === 'string') el = document.getElementById(el);
+        if (!el || !window.echarts) return null;
+        var rec = registry.filter(function (r) { return r.el === el; })[0];
+        if (!rec) {
+            el.innerHTML = '';
+            el.classList.add('tw-chartbox');
+            var box = document.createElement('div');
+            box.className = 'tw-chart';
+            box.style.height = height + 'px';
+            el.appendChild(box);
+            rec = { el: el, chart: echarts.init(box, null, { renderer: 'canvas' }) };
+            registry.push(rec);
+        }
+        rec.build = builder;
+        rec.cfg = cfg;
+        draw(rec);
+        return rec.chart;
+    }
+    function bell(el, d, height) { return d && d.bars.length ? mount(el, d, buildBell, height || 340) : null; }
+
+    /*
+     * TwChart.band(el, {labels, name, data, mean, sd, fmt, extra:[{name, data}], area:bool}, height): one series over
+     * time against its own average (line) and average +/- 1 std dev (shaded). `extra` series are thinner lines.
+     */
+    function buildBand(rec) {
+        var c = rec.cfg, P = pal(), fmt = c.fmt || auto, axis = { color: P.muted, fontFamily: P.font, fontSize: 11 };
+        var main = {
+            name: c.name, type: 'line', data: c.data, showSymbol: false, connectNulls: false, sampling: 'lttb', z: 3,
+            lineStyle: { width: 1.8, color: P.series[0] }, itemStyle: { color: P.series[0] },
+            areaStyle: c.area ? { color: alpha(P.neg, 0.18), origin: 0 } : undefined
+        };
+        if (c.area) { main.lineStyle.color = P.neg; main.itemStyle.color = P.neg; }
+        if (c.mean != null) {
+            main.markLine = { silent: true, symbol: 'none', lineStyle: { color: P.ink2, type: 'dashed', width: 1.4 },
+                              label: { position: 'insideStartTop', formatter: 'Average ' + fmt(c.mean), color: P.ink2, fontFamily: P.font, fontSize: 11 },
+                              data: [{ yAxis: c.mean }] };
+            main.markArea = { silent: true, itemStyle: { color: alpha(P.series[0], 0.1) }, data: [[{ yAxis: c.mean - c.sd }, { yAxis: c.mean + c.sd }]] };
+        }
+        var extra = (c.extra || []).map(function (x, i) {
+            return { name: x.name, type: 'line', data: x.data, showSymbol: false, connectNulls: true, sampling: 'lttb', z: 2,
+                     lineStyle: { width: 1.5, color: P.series[1 + i] }, itemStyle: { color: P.series[1 + i] } };
+        });
+        return {
+            animation: false, textStyle: { fontFamily: P.font },
+            legend: extra.length ? { top: 0, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 4, textStyle: { color: P.ink2, fontFamily: P.font, fontSize: 12 } } : undefined,
+            grid: { left: 8, right: 14, top: extra.length ? 32 : 14, bottom: 6, containLabel: true },
+            tooltip: {
+                trigger: 'axis', backgroundColor: P.surface, borderColor: P.grid, borderWidth: 1, padding: [8, 10],
+                textStyle: { color: P.ink, fontFamily: P.font, fontSize: 12 }, axisPointer: { type: 'line', lineStyle: { color: P.axis } },
+                formatter: function (ps) {
+                    if (!ps.length) return '';
+                    return '<div style="color:' + P.muted + '">' + esc(dLong(ps[0].axisValue)) + '</div>' + ps.map(function (p) {
+                        return p.value == null ? '' : '<div>' + p.marker + esc(p.seriesName) + ' <b>' + esc(fmt(p.value)) + '</b></div>';
+                    }).join('');
+                }
+            },
+            xAxis: { type: 'category', data: c.labels, boundaryGap: false, axisLabel: Object.assign({ hideOverlap: true, formatter: dShort }, axis),
+                     axisLine: { onZero: false, lineStyle: { color: P.axis } }, axisTick: { show: false } },
+            yAxis: { type: 'value', scale: !c.area, axisLabel: Object.assign({ formatter: function (v) { return fmt(v, true); } }, axis),
+                     splitLine: { lineStyle: { color: P.grid } } },
+            series: [main].concat(extra)
+        };
+    }
+    function band(el, cfg, height) { return cfg && cfg.data.length ? mount(el, cfg, buildBand, height || 300) : null; }
+
+    /** Average, std dev and so on of the numbers in a list (nulls left out); bars of at most `maxBars` for bell(). */
+    function stats(list, maxBars) {
+        var x = list.filter(function (v) { return v != null && isFinite(v); }), n = x.length;
+        if (!n) return null;
+        var sorted = x.slice().sort(function (a, b) { return a - b; });
+        var s = { n: n, latest: x[n - 1], min: sorted[0], max: sorted[n - 1],
+                  median: n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2 };
+        s.mean = x.reduce(function (a, b) { return a + b; }, 0) / n;
+        s.sd = Math.sqrt(x.reduce(function (a, b) { return a + (b - s.mean) * (b - s.mean); }, 0) / n);
+        s.belowLatestPct = 100 * x.filter(function (v) { return v < s.latest; }).length / n;
+        if (maxBars) {
+            var w = [1, 2, 5, 10, 20, 50].filter(function (k) { return (s.max - s.min) / k <= maxBars; })[0] || 100;
+            var first = Math.floor(s.min / w), hits = [];
+            for (var i = first; i <= Math.floor(s.max / w); i++) hits.push(0);
+            x.forEach(function (v) { hits[Math.floor(v / w) - first]++; });
+            s.barWidth = w;
+            s.bars = hits.map(function (h, k) { return { from: (first + k) * w, to: (first + k + 1) * w, pct: 100 * h / n }; });
+        }
+        return s;
+    }
 
     function line(el, cfg) {
         if (typeof el === 'string') el = document.getElementById(el);
@@ -238,5 +379,5 @@
         if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(redrawAll, 0); });
     }
 
-    window.TwChart = { line: line, palette: palette, indexColor: indexColor, num: num, auto: auto, dLong: dLong, dShort: dShort };
+    window.TwChart = { line: line, bell: bell, band: band, stats: stats, palette: palette, indexColor: indexColor, num: num, auto: auto, dLong: dLong, dShort: dShort };
 })();

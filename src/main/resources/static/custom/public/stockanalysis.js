@@ -1212,6 +1212,129 @@
             renderPrice();
         });
     });
+    // =====================================================================
+    // Returns and risk (closing prices) and valuation history (/public/api/getstockvaluationseries/{t}); TwChart draws
+    // them and follows the theme on its own
+    // =====================================================================
+    var pct1 = function (v, axis) { return Number(v).toFixed(axis ? 0 : 1) + '%'; };
+    var times = function (v) { return num(v, v < 10 ? 1 : 0) + '×'; };
+
+    /** Return from the last close on or before the same date a month earlier, for every trading day, in %. */
+    function monthReturns(O) {
+        var out = { d: [], r: [] }, j = 0;
+        O.d.forEach(function (s, i) {
+            var d = parseD(s), t = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+            t.setDate(Math.min(d.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
+            if (parseD(O.d[0]) > t) return;
+            while (parseD(O.d[j + 1]) <= t) j++;
+            if (t - parseD(O.d[j]) > 15 * 864e5 || !(O.c[j] > 0)) return;   // a hole in the prices
+            out.d.push(s);
+            out.r.push((O.c[i] / O.c[j] - 1) * 100);
+        });
+        return out;
+    }
+
+    /**
+     * Closes fit for returns: single days still at the price before a split (they jump and come straight back) are left
+     * out, and the history starts after the last break too large for trading (a split or demerger never adjusted).
+     */
+    function cleanCloses(O) {
+        var d = [], c = [], i, k, from = 0;
+        for (i = 0; i < O.c.length; i++) {
+            var a = c[c.length - 1], v = O.c[i], b = O.c[i + 1];
+            if (!(v > 0)) continue;
+            if (a && b && Math.abs(b / a - 1) < 0.25 && (v / a > 1.4 && v / b > 1.4 || v / a < 0.7 && v / b < 0.7)) continue;
+            d.push(O.d[i]);
+            c.push(v);
+        }
+        for (k = 1; k < c.length; k++) if (c[k] / c[k - 1] < 0.58 || c[k] / c[k - 1] > 1.6) from = k;
+        return { d: d.slice(from), c: c.slice(from) };
+    }
+
+    function renderRisk() {
+        var O = S.ohlc && cleanCloses(S.ohlc);
+        if (!O || O.d.length < 250 || !window.TwChart) return;   // under a year says little
+        var m = monthReturns(O), st = TwChart.stats(m.r, 34);
+        if (!st) return;
+        $('sa-risk-card').hidden = false;
+        st.years = 1;
+        st.period = '1-month';
+        var view = function () {
+            if (S.riskView === 'time') TwChart.band('sa-risk-1', { labels: m.d, data: m.r, name: '1-month return', mean: st.mean, sd: st.sd, fmt: pct1 }, 280);
+            else TwChart.bell('sa-risk-1', st, 280);
+        };
+        $('sa-risk-n1').textContent = 'Latest ' + pct1(st.latest) + ', higher than ' + Math.round(st.belowLatestPct) + '% of months since ' +
+            O.d[0].slice(0, 4) + '. Average ' + pct1(st.mean) + '; shaded range ' + pct1(st.mean - st.sd) + ' to ' + pct1(st.mean + st.sd) + '.';
+        bindSeg('sa-risk-view', 'data-v', 'riskView', view);
+        view();
+
+        var peak = -Infinity, worst = 0, worstI = 0, peakI = 0, dd = O.c.map(function (c, i) {
+            if (c >= peak) { peak = c; peakI = i; }
+            var v = (c / peak - 1) * 100;
+            if (v < worst) { worst = v; worstI = i; }
+            return v;
+        });
+        var now = dd[dd.length - 1], deeper = 100 * dd.filter(function (v) { return v < now; }).length / dd.length;
+        $('sa-risk-n2').textContent = 'Since ' + fmtShort(O.d[0]) + ': ' + (now > -0.05 ? 'at its highest close now.' : 'now ' + pct1(now) + ' from the highest close (' + fmtD(O.d[peakI]) + '); it was lower than this ' +
+            Math.round(deeper) + '% of the time.') + ' Deepest fall ' + pct1(worst) + ' (' + fmtD(O.d[worstI]) + '). A past low is not a floor.';
+        TwChart.band('sa-risk-2', { labels: O.d, data: dd, name: 'From peak', area: true, fmt: pct1 }, 280);
+    }
+
+    /** Price / consensus EPS of the next 12 months (this and next fiscal year weighted by time), per consensus week. */
+    function forwardPe(dates) {
+        var C = S.cons, at = {};
+        if (!C || !C.dates) return null;
+        C.dates.forEach(function (s, k) {
+            var d = parseD(s), y = d.getMonth() >= 3 ? d.getFullYear() + 1 : d.getFullYear();
+            var f = function (yy) { var x = C.fy['FY' + String(yy).slice(2)]; return x ? x.epsAvg[k] : null; };
+            var left = (new Date(y, 2, 31) - d) / (365 * 864e5), e1 = f(y), e2 = f(y + 1);
+            var eps = e1 != null && e2 != null ? e1 * left + e2 * (1 - left) : null;
+            if (eps > 0 && C.price[k] > 0) at[s] = C.price[k] / eps;
+        });
+        var keys = Object.keys(at).sort(), j = 0;
+        if (keys.length < 8) return null;
+        return dates.map(function (s) {   // the week's value on the closest earlier consensus day, at most 10 days old
+            while (j < keys.length - 1 && keys[j + 1] <= s) j++;
+            return keys[j] <= s && parseD(s) - parseD(keys[j]) <= 10 * 864e5 ? at[keys[j]] : null;
+        });
+    }
+
+    function renderValuation() {
+        var V = S.valn;
+        if (!V || !V.d || V.d.length < 52 || !window.TwChart) return;
+        var bank = isFinancial(), count = function (a) { return a.filter(function (v) { return v != null; }).length; };
+        // left out: a PE after a collapse in profit (says nothing about value and flattens the rest of the chart) and
+        // a single week that jumps and comes straight back (wrong source data)
+        var cap = function (a) {
+            var st = TwChart.stats(a);
+            return st ? a.map(function (v, i) {
+                var b = a[i - 1], n = a[i + 1];
+                var spike = v != null && b && n && (v / b > 1.3 && v / n > 1.3 || v / b < 0.77 && v / n < 0.77);
+                return v != null && (v > 5 * st.median || spike) ? null : v;
+            }) : a;
+        };
+        var pe = cap(V.pe), pb = cap(V.pb), drawn = 0;
+        var put = function (i, title, data, extra, note) {
+            var ok = count(data) >= 52, st = ok ? TwChart.stats(data) : null;
+            $('sa-val-t' + i).parentNode.hidden = !ok;
+            if (!ok) return;
+            drawn++;
+            $('sa-val-card').hidden = false;
+            $('sa-val-t' + i).textContent = title;
+            $('sa-val-n' + i).textContent = 'Latest ' + times(st.latest) + ', average ' + times(st.mean) + '; higher than ' + Math.round(st.belowLatestPct) + '% of weeks.' + (note || '');
+            TwChart.band('sa-val-' + i, { labels: V.d, data: data, name: title, mean: st.mean, sd: st.sd, fmt: times, extra: extra }, 280);
+        };
+        var fwd = forwardPe(V.d), fx = fwd && count(fwd) ? [{ name: 'Forward PE (consensus)', data: cap(fwd) }] : [];
+        if (bank) {
+            put(1, 'Price to book', pb, []);
+            put(2, 'PE (TTM)', pe, fx);
+        } else {
+            put(1, 'PE (TTM)', pe, fx);
+            put(2, 'PE compared with NIFTY 50', pe.map(function (v, k) { return v != null && V.npe[k] ? v / V.npe[k] : null; }), [], ' 1× = same PE as the NIFTY 50.');
+        }
+        if (drawn) $('sa-val-sub').textContent = 'Week by week since ' + fmtShort(V.d[0]) + '. Dashed = its own average, shaded = average ± 1 standard deviation.';
+    }
+
     document.addEventListener('tw-themechange', renderAll);
     if (window.matchMedia) {
         var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1227,6 +1350,9 @@
     var pDet = getJSON('/public/api/getstockdetails/' + t).then(function (r) { S.details = r; renderHeader(); }).catch(function () {});
     var pCons = getJSON('/public/api/getconsensus/' + t).then(function (r) { S.cons = r; }).catch(function () { S.cons = null; });
     var pFin = getJSON('/public/api/getstockfinancials/' + t).then(function (r) { S.fin = r; }).catch(function () { S.fin = null; });
+    pOhlc.then(renderRisk);
+    var pVal = getJSON('/public/api/getstockvaluationseries/' + t).then(function (r) { S.valn = r; }).catch(function () { S.valn = null; });
+    Promise.all([pVal, pDet, pCons]).then(renderValuation);
     loadLive();
     setInterval(loadLive, 120000);   // the server caches quotes for 2 minutes
     loadMarkets();

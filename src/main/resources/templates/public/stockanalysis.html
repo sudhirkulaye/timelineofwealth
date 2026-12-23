@@ -62,6 +62,45 @@
                     <div class="sa-chart sa-chart-price" id="sa-price-chart"></div>
                 </section>
 
+                <!-- ===== valuation history: weekly PE and PB (daily_data_s) ===== -->
+                <section class="tw-card" id="sa-val-card" hidden="hidden">
+                    <h2>Valuation history</h2>
+                    <p class="tw-sub" style="margin:0" id="sa-val-sub"></p>
+                    <div class="sa-cons-grid" style="margin-top:8px">
+                        <div>
+                            <h3 class="sa-mini" id="sa-val-t1"></h3>
+                            <p class="tw-muted tw-small" style="margin:0" id="sa-val-n1"></p>
+                            <div id="sa-val-1"></div>
+                        </div>
+                        <div>
+                            <h3 class="sa-mini" id="sa-val-t2"></h3>
+                            <p class="tw-muted tw-small" style="margin:0" id="sa-val-n2"></p>
+                            <div id="sa-val-2"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ===== returns and risk: from the closing prices already loaded ===== -->
+                <section class="tw-card" id="sa-risk-card" hidden="hidden">
+                    <h2>Returns and risk</h2>
+                    <p class="tw-sub" style="margin:0">What a normal month looks like for this stock, and how far it has fallen from its peaks.</p>
+                    <div class="sa-cons-grid" style="margin-top:8px">
+                        <div>
+                            <div class="sa-bar" style="align-items:center">
+                                <h3 class="sa-mini">1-month returns</h3>
+                                <div class="tw-seg" id="sa-risk-view" role="group" aria-label="1-month returns view"><button type="button" class="on" data-v="dist">Distribution</button><button type="button" data-v="time">Over time</button></div>
+                            </div>
+                            <p class="tw-muted tw-small" style="margin:0" id="sa-risk-n1"></p>
+                            <div id="sa-risk-1"></div>
+                        </div>
+                        <div>
+                            <div class="sa-bar" style="align-items:center"><h3 class="sa-mini">Fall from the peak</h3></div>
+                            <p class="tw-muted tw-small" style="margin:0" id="sa-risk-n2"></p>
+                            <div id="sa-risk-2"></div>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- ===== consensus ===== -->
                 <section class="tw-card" id="sa-cons-card" hidden="hidden">
                     <div class="sa-bar">
@@ -191,6 +230,7 @@
 <script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
-<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261223)}"></script>
+<script src="../../static/custom/twcharts.js" th:src="@{/custom/twcharts.js(v=20261223b)}"></script>
+<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261223c)}"></script>
 </body>
 </html>
