@@ -868,12 +868,20 @@
     // =====================================================================
     // Critical factors: consolidated view per broker (names replaced with "Broker 1/2" on the server)
     // =====================================================================
+    /** text with the workbook's green / red / bold words: runs = [{t, s}] from the server, else the plain text */
+    function rich(text, runs) {
+        function lines(t) { return esc(t).replace(/\n/g, '<br>'); }
+        if (!runs || !runs.length) return lines(text);
+        return '<span class="tw-rich">' + runs.map(function (r) {
+            return r.s ? '<span class="' + r.s.split('').join(' ') + '">' + lines(r.t) + '</span>' : lines(r.t);
+        }).join('') + '</span>';
+    }
     function renderViews() {
         var A = S.views, card = $('sa-views-card');
         if (!A || !A.consolidated || !A.consolidated.length) { card.hidden = true; return; }
         card.hidden = false;
         $('sa-views-cons').innerHTML = A.consolidated.map(function (c) {
-            return '<div class="sa-view"><h4>' + esc(c.broker) + ' · consolidated view</h4><p>' + esc(c.view) + '</p></div>';
+            return '<div class="sa-view"><h4>' + esc(c.broker) + ' · consolidated view</h4><p>' + rich(c.view, c.viewRuns) + '</p></div>';
         }).join('');
     }
 

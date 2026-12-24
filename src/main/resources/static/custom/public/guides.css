@@ -37,6 +37,11 @@
 .gd-chip.high { background: var(--chip); color: var(--ink); border: 1px solid var(--axis); }
 
 /* Economy / Sectors */
+/* words formatted in the research workbook: green, red or black, some of them bold */
+.tw-rich { color: var(--ink); font-weight: 400; }
+.tw-rich .g { color: var(--pos); }
+.tw-rich .r { color: var(--neg); }
+.tw-rich .b { font-weight: 700; }
 .ec-bottom { font-size: 15px; line-height: 1.6; color: var(--ink); margin: 0; }
 .ec-nut { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 0; padding: 0; list-style: none; }
 @media (max-width: 991px) { .ec-nut { grid-template-columns: minmax(0, 1fr); } }

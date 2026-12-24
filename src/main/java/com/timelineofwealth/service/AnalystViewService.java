@@ -2,6 +2,7 @@ package com.timelineofwealth.service;
 
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
+import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.util.CellReference;
@@ -10,13 +11,19 @@ import org.apache.poi.xssf.eventusermodel.XSSFReader;
 import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFComment;
+import org.apache.poi.xssf.usermodel.XSSFRelation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.xml.sax.Attributes;
+import org.xml.sax.ContentHandler;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
 
 import javax.xml.parsers.SAXParserFactory;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
@@ -85,6 +92,31 @@ public class AnalystViewService {
         for (Pattern p : SCRUB_B) out = p.matcher(out).replaceAll("Broker 2");
         for (Pattern p : SCRUB_A) out = p.matcher(out).replaceAll("Broker 1");
         return DUP.matcher(out).replaceAll("$1").trim();
+    }
+
+    /** {@link #scrub(String)} on formatted text */
+    private static RichText scrub(RichText t) {
+        for (Pattern p : SCRUB_B) t = t.replaceAll(p, "Broker 2");
+        for (Pattern p : SCRUB_A) t = t.replaceAll(p, "Broker 1");
+        return t.replaceAll(DUP, "$1").trim();
+    }
+
+    /**
+     * Puts the published text of a cell under key and, when words in it are bold, green or red in the workbook, the same
+     * text split by format under key + "Runs" (see {@link RichText#runs}).
+     */
+    private static void putText(Map<String, Object> m, String key, List<String> row, int col) {
+        String text = clean(at(row, col));
+        m.put(key, text);
+        RichText t = row instanceof Row ? ((Row) row).rich.get(col) : null;
+        if (t == null || text == null) return;
+        t = scrub(t.trim().replaceAll(ROW_REF, "").replaceAll(MY_VIEW, "own view"));
+        if (!t.text().equals(text)) {   // never publish anything but the cleaned text
+            logger.warn("Formatting of a '{}' cell left out: its text does not match", key);
+            return;
+        }
+        List<Map<String, String>> runs = t.runs();
+        if (runs != null) m.put(key + "Runs", runs);
     }
 
     private synchronized void ensureLoaded() {
@@ -179,9 +211,9 @@ public class AnalystViewService {
                         if (h != null && h.toUpperCase(Locale.ROOT).contains(b[1]) && h.toLowerCase(Locale.ROOT).contains("consolidated")) {
                             String view = at(row, c);
                             if (view != null && !view.isEmpty()) {
-                                Map<String, String> x = new LinkedHashMap<>();
+                                Map<String, Object> x = new LinkedHashMap<>();
                                 x.put("broker", b[2]);
-                                x.put("view", scrub(view));
+                                putText(x, "view", row, c);
                                 list(m, "consolidated").add(x);
                             }
                         }
@@ -258,17 +290,18 @@ public class AnalystViewService {
         }
         return b.toString();
     }
-    private static Map<String, String> pair(String label, String text) {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("label", clean(label));
-        m.put("text", clean(text));
+    /** a detail line: label in column B, text in column C */
+    private static Map<String, Object> pair(List<String> row) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", clean(at(row, 1)));
+        putText(m, "text", row, 2);
         return m;
     }
 
     private Map<String, Object> buildEconomy(List<List<String>> rows) {
-        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Object> out = new LinkedHashMap<>(), bottom = new LinkedHashMap<>();
         List<Map<String, Object>> nutshell = new ArrayList<>(), points = new ArrayList<>(), dash = new ArrayList<>();
-        String section = null, group = null, bottom = null, asOf = null;
+        String section = null, group = null, asOf = null;
         Map<String, Object> cur = null;
         for (List<String> row : rows) {
             String a = at(row, 0), b = at(row, 1), c = at(row, 2);
@@ -283,12 +316,12 @@ public class AnalystViewService {
             if (section == null || "skip".equals(section) || "#".equals(a)) continue;
             switch (section) {
                 case "bottom":
-                    if ("View".equalsIgnoreCase(b)) bottom = clean(c);
+                    if ("View".equalsIgnoreCase(b)) putText(bottom, "bottomLine", row, 2);
                     break;
                 case "nutshell":
                     if (isRank(a)) {
                         Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("rank", rank(a)); m.put("headline", clean(b)); m.put("text", clean(c));
+                        m.put("rank", rank(a)); m.put("headline", clean(b)); putText(m, "text", row, 2);
                         nutshell.add(m);
                     }
                     break;
@@ -298,17 +331,17 @@ public class AnalystViewService {
                         cur.put("rank", rank(a)); cur.put("theme", clean(b)); cur.put("point", clean(c));
                         cur.put("importance", at(row, 3)); cur.put("impact", at(row, 4));
                         cur.put("status", at(row, 5)); cur.put("updated", at(row, 6));
-                        cur.put("details", new ArrayList<Map<String, String>>());
+                        cur.put("details", new ArrayList<Map<String, Object>>());
                         points.add(cur);
                     } else if (cur != null && !blank(c) && !b.toLowerCase(Locale.ROOT).startsWith("source")) {
-                        @SuppressWarnings("unchecked") List<Map<String, String>> d = (List<Map<String, String>>) cur.get("details");
-                        d.add(pair(b, c));
+                        @SuppressWarnings("unchecked") List<Map<String, Object>> d = (List<Map<String, Object>>) cur.get("details");
+                        d.add(pair(row));
                     }
                     break;
                 case "dash":
                     if ("Indicator".equalsIgnoreCase(b)) break;
                     Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("group", group); m.put("indicator", clean(b)); m.put("latest", clean(c));
+                    m.put("group", group); m.put("indicator", clean(b)); putText(m, "latest", row, 2);
                     m.put("signal", at(row, 3)); m.put("asOf", at(row, 4));
                     dash.add(m);
                     break;
@@ -316,7 +349,8 @@ public class AnalystViewService {
             }
         }
         out.put("asOf", asOf);
-        out.put("bottomLine", bottom);
+        out.put("bottomLine", null);
+        out.putAll(bottom);
         out.put("nutshell", nutshell);
         out.put("points", points);
         out.put("indicators", dash);
@@ -343,19 +377,19 @@ public class AnalystViewService {
             if (section == null || "skip".equals(section) || "#".equals(a)) continue;
             if ("score".equals(section) && isRank(a)) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("rank", rank(a)); m.put("group", group); m.put("sector", clean(b)); m.put("view", clean(c));
-                m.put("brokerB", clean(at(row, 3)));   // MOSL column
-                m.put("brokerA", clean(at(row, 4)));   // Ambit column
+                m.put("rank", rank(a)); m.put("group", group); m.put("sector", clean(b)); putText(m, "view", row, 2);
+                putText(m, "brokerB", row, 3);   // MOSL column
+                putText(m, "brokerA", row, 4);   // Ambit column
                 m.put("trend", at(row, 5)); m.put("updated", at(row, 6));
-                m.put("details", new ArrayList<Map<String, String>>());
+                m.put("details", new ArrayList<Map<String, Object>>());
                 list.add(m);
                 byRank.put(rank(a), m);
                 byName.put(sectorKey(clean(b)), m);
             } else if ("detail".equals(section)) {
                 if (isRank(a)) cur = detailTarget(byRank, byName, rank(a), b);
                 else if (cur != null && !blank(c) && !b.toLowerCase(Locale.ROOT).startsWith("source")) {
-                    @SuppressWarnings("unchecked") List<Map<String, String>> d = (List<Map<String, String>>) cur.get("details");
-                    d.add(pair(b, c));
+                    @SuppressWarnings("unchecked") List<Map<String, Object>> d = (List<Map<String, Object>>) cur.get("details");
+                    d.add(pair(row));
                 }
             }
         }
@@ -418,6 +452,7 @@ public class AnalystViewService {
         try (OPCPackage pkg = OPCPackage.open(f, PackageAccess.READ)) {
             XSSFReader reader = new XSSFReader(pkg);
             ReadOnlySharedStringsTable sst = new ReadOnlySharedStringsTable(pkg);
+            List<RichText> richStrings = readRichStrings(pkg);
             StylesTable styles = reader.getStylesTable();
             DataFormatter fmt = new IsoDateFormatter();
             XSSFReader.SheetIterator it = (XSSFReader.SheetIterator) reader.getSheetsData();
@@ -429,7 +464,9 @@ public class AnalystViewService {
                     SAXParserFactory spf = SAXParserFactory.newInstance();
                     spf.setNamespaceAware(true);   // POI's sheet handler matches on namespace-qualified element names
                     XMLReader xml = spf.newSAXParser().getXMLReader();
-                    xml.setContentHandler(new XSSFSheetXMLHandler(styles, null, sst, new Collector(rows), fmt, false));
+                    Collector collector = new Collector(rows);
+                    xml.setContentHandler(new FormatTracker(
+                            new XSSFSheetXMLHandler(styles, null, sst, collector, fmt, false), collector, richStrings));
                     xml.parse(new InputSource(in));
                     result.put(name, rows);
                 }
@@ -451,21 +488,129 @@ public class AnalystViewService {
         }
     }
 
+    /** A row's cell texts, plus the formatted text of the cells with bold, green or red words. */
+    private static class Row extends ArrayList<String> {
+        final transient Map<Integer, RichText> rich = new HashMap<>();
+    }
+
+    /** Follows the font of the rich text run being read: bold and colour from r/rPr. */
+    private static class RunReader extends DefaultHandler {
+        byte style;
+        private boolean inProps;
+
+        void start(String name, Attributes a) {
+            if (name.equals("r") || name.equals("si") || name.equals("c")) style = 0;
+            else if (name.equals("rPr")) inProps = true;
+            else if (inProps && name.equals("b")) {
+                String v = a.getValue("val");
+                if (!"0".equals(v) && !"false".equals(v)) style |= RichText.BOLD;
+            } else if (inProps && name.equals("color")) style |= RichText.colour(a.getValue("rgb"));
+        }
+        void end(String name) { if (name.equals("rPr")) inProps = false; }
+    }
+
+    /** Formatted text by shared string index; null for strings without bold, green or red words. */
+    private static List<RichText> readRichStrings(OPCPackage pkg) throws Exception {
+        List<RichText> out = new ArrayList<>();
+        for (PackagePart part : pkg.getPartsByContentType(XSSFRelation.SHARED_STRINGS.getContentType())) {
+            SAXParserFactory spf = SAXParserFactory.newInstance();
+            spf.setNamespaceAware(true);
+            try (InputStream in = part.getInputStream()) {
+                spf.newSAXParser().parse(in, new RunReader() {
+                    private final StringBuilder text = new StringBuilder();
+                    private final ByteArrayOutputStream styles = new ByteArrayOutputStream();
+                    private boolean inText, phonetic, formatted;
+
+                    @Override public void startElement(String uri, String name, String q, Attributes a) {
+                        start(name, a);
+                        if (name.equals("si")) { text.setLength(0); styles.reset(); formatted = false; }
+                        else if (name.equals("rPh")) phonetic = true;
+                        else if (name.equals("t")) inText = !phonetic;
+                    }
+                    @Override public void characters(char[] ch, int from, int n) {
+                        if (!inText) return;
+                        text.append(ch, from, n);
+                        for (int i = 0; i < n; i++) styles.write(style);
+                        formatted |= style != 0;
+                    }
+                    @Override public void endElement(String uri, String name, String q) {
+                        end(name);
+                        if (name.equals("t")) inText = false;
+                        else if (name.equals("rPh")) phonetic = false;
+                        else if (name.equals("si")) out.add(formatted ? new RichText(text.toString(), styles.toByteArray()) : null);
+                    }
+                });
+            }
+        }
+        return out;
+    }
+
+    /** Passes the sheet XML on to POI's handler, which reports text only, and tells the collector the format of each text. */
+    private static class FormatTracker extends RunReader {
+        private final ContentHandler poi;
+        private final Collector collector;
+        private final List<RichText> richStrings;
+        private final StringBuilder index = new StringBuilder();
+        private boolean shared, inValue;
+
+        FormatTracker(ContentHandler poi, Collector collector, List<RichText> richStrings) {
+            this.poi = poi;
+            this.collector = collector;
+            this.richStrings = richStrings;
+        }
+        @Override public void startElement(String uri, String name, String q, Attributes a) throws SAXException {
+            start(name, a);
+            if (name.equals("c")) shared = "s".equals(a.getValue("t"));
+            else if (name.equals("v")) { inValue = true; index.setLength(0); }
+            poi.startElement(uri, name, q, a);
+        }
+        @Override public void characters(char[] ch, int from, int n) throws SAXException {
+            if (inValue) index.append(ch, from, n);
+            poi.characters(ch, from, n);
+        }
+        @Override public void endElement(String uri, String name, String q) throws SAXException {
+            end(name);
+            collector.sharedText = null;
+            if (name.equals("v")) {
+                inValue = false;
+                if (shared) {
+                    int i = Integer.parseInt(index.toString().trim());
+                    if (i < richStrings.size()) collector.sharedText = richStrings.get(i);
+                }
+            }
+            collector.inlineStyle = style;
+            poi.endElement(uri, name, q);
+        }
+    }
+
     private static class Collector implements XSSFSheetXMLHandler.SheetContentsHandler {
         private final List<List<String>> rows;
-        private List<String> cur;
+        private Row cur;
+        RichText sharedText;   // both set by FormatTracker just before cell() is called
+        byte inlineStyle;
 
         Collector(List<List<String>> rows) { this.rows = rows; }
 
         @Override public void startRow(int rowNum) {
             while (rows.size() < rowNum) rows.add(new ArrayList<>());   // keep row positions
-            cur = new ArrayList<>();
+            cur = new Row();
         }
         @Override public void endRow(int rowNum) { rows.add(cur); }
         @Override public void cell(String ref, String value, XSSFComment comment) {
             int col = new CellReference(ref).getCol();
+            if (value != null && col == cur.size() - 1) {   // POI reports inline rich text run by run: join the runs of one cell
+                String had = cur.get(col) == null ? "" : cur.get(col);
+                RichText before = cur.rich.get(col);
+                if (before == null) before = RichText.of(had, (byte) 0);
+                cur.rich.put(col, before.append(RichText.of(value, inlineStyle)));
+                cur.set(col, had + value);
+                return;
+            }
             while (cur.size() < col) cur.add(null);
             cur.add(value);
+            if (value == null) return;
+            if (sharedText != null && sharedText.text().equals(value)) cur.rich.put(col, sharedText);
+            else if (inlineStyle != 0) cur.rich.put(col, RichText.of(value, inlineStyle));
         }
         @Override public void headerFooter(String text, boolean isHeader, String tagName) { /* not used */ }
     }

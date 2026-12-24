@@ -30,13 +30,18 @@
         return '';
     }
     function chip(v, cls) { return v ? '<span class="gd-chip ' + (cls || tone(v)) + '">' + esc(v) + '</span>' : ''; }
-    function multiline(t) {   // "1) ... 2) ..." blocks keep their line breaks
-        return esc(t).replace(/\n/g, '<br>');
+    /** text with the workbook's green / red / bold words: runs = [{t, s}] from the server, else the plain text */
+    function rich(text, runs) {
+        function lines(t) { return esc(t).replace(/\n/g, '<br>'); }
+        if (!runs || !runs.length) return lines(text);
+        return '<span class="tw-rich">' + runs.map(function (r) {
+            return r.s ? '<span class="' + r.s.split('').join(' ') + '">' + lines(r.t) + '</span>' : lines(r.t);
+        }).join('') + '</span>';
     }
     function details(list) {
         if (!list || !list.length) return '';
         return '<dl class="ec-det">' + list.map(function (d) {
-            return '<dt>' + esc(d.label) + '</dt><dd>' + multiline(d.text) + '</dd>';
+            return '<dt>' + esc(d.label) + '</dt><dd>' + rich(d.text, d.textRuns) + '</dd>';
         }).join('') + '</dl>';
     }
     function seg(el, onPick) {
@@ -53,9 +58,9 @@
         fetch('/public/api/geteconomy').then(function (r) { return r.json(); }).then(function (d) {
             if (!d || !d.points || !d.points.length) { fail($('ec-root'), 'economy'); return; }
             $('ec-asof').textContent = 'As of ' + day(d.asOf);
-            $('ec-bottom').textContent = d.bottomLine || '';
+            $('ec-bottom').innerHTML = rich(d.bottomLine, d.bottomLineRuns);
             $('ec-nut').innerHTML = (d.nutshell || []).map(function (n) {
-                return '<li><span class="n">' + n.rank + '</span><b>' + esc(n.headline) + '</b><span>' + esc(n.text) + '</span></li>';
+                return '<li><span class="n">' + n.rank + '</span><b>' + esc(n.headline) + '</b><span>' + rich(n.text, n.textRuns) + '</span></li>';
             }).join('');
 
             var imp = { critical: 'crit', high: 'high' };
@@ -77,7 +82,7 @@
             var g = null, rows = '';
             (d.indicators || []).forEach(function (i) {
                 if (i.group !== g) { g = i.group; rows += '<tr class="grp"><td colspan="4">' + esc(g || '') + '</td></tr>'; }
-                rows += '<tr><td>' + esc(i.indicator) + '</td><td>' + esc(i.latest) + '</td><td>' + chip(i.signal) + '</td><td class="tw-muted" style="white-space:nowrap">' + esc(day(i.asOf)) + '</td></tr>';
+                rows += '<tr><td>' + esc(i.indicator) + '</td><td>' + rich(i.latest, i.latestRuns) + '</td><td>' + chip(i.signal) + '</td><td class="tw-muted" style="white-space:nowrap">' + esc(day(i.asOf)) + '</td></tr>';
             });
             $('ec-ind').innerHTML = rows;
         }).catch(function () { fail($('ec-root'), 'economy'); });
@@ -103,8 +108,8 @@
                     n++;
                     if (s.group !== g) { g = s.group; html += '<div class="sc-group">' + esc(g || '') + '</div>'; }
                     html += '<details class="ec-pt"><summary><span class="rk">' + s.rank + '</span><span>' +
-                        '<div class="pt">' + esc(s.sector) + '</div><div class="vw">' + esc(s.view) + '</div>' +
-                        '<div class="sc-brokers"><span>Broker 1: <b>' + esc(s.brokerA || '—') + '</b></span><span>Broker 2: <b>' + esc(s.brokerB || '—') + '</b></span>' +
+                        '<div class="pt">' + esc(s.sector) + '</div><div class="vw">' + rich(s.view, s.viewRuns) + '</div>' +
+                        '<div class="sc-brokers"><span>Broker 1: <b>' + rich(s.brokerA || '—', s.brokerARuns) + '</b></span><span>Broker 2: <b>' + rich(s.brokerB || '—', s.brokerBRuns) + '</b></span>' +
                         (s.updated ? '<span>Last note ' + esc(day(s.updated)) + '</span>' : '') + '</div></span>' +
                         '<span class="chips">' + chip(s.trend) + '</span></summary>' + details(s.details) + '</details>';
                 });

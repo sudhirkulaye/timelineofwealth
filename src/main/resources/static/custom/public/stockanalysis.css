@@ -53,6 +53,11 @@
 .sa-view { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface2); }
 .sa-view h4, .sa-note h4 { font-size: 12.5px; font-weight: 600; margin: 0 0 6px; color: var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sa-view p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink2); }
+/* words formatted in the research workbook: green, red or black, some of them bold */
+.tw-rich { color: var(--ink); font-weight: 400; }
+.tw-rich .g { color: var(--pos); }
+.tw-rich .r { color: var(--neg); }
+.tw-rich .b { font-weight: 700; }
 .sa-views-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-top: 12px; }
 .sa-note { border-left: 3px solid var(--axis); padding: 2px 0 2px 12px; }
 .sa-note .theme { font-size: 13px; color: var(--ink); font-weight: 500; margin: 0 0 6px; line-height: 1.45; }
