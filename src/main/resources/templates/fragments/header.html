@@ -30,6 +30,23 @@
 
       gtag('config', 'G-84333MFEW3');
     </script>
+    <!-- Admin > Visitors: tells the site once that somebody is using this page (see VisitFilter) -->
+    <script>
+      (function () {
+        if (navigator.webdriver || !window.fetch) return; // a program driving the browser
+        var sent = false, inView = 0, events = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+        function seen() {
+          if (sent) return;
+          sent = true;
+          clearInterval(timer);
+          events.forEach(function (e) { window.removeEventListener(e, used, true); });
+          fetch('/public/api/seen?p=' + encodeURIComponent(location.pathname), { cache: 'no-store', keepalive: true }).catch(function () {});
+        }
+        function used(e) { if (e.isTrusted) seen(); }
+        events.forEach(function (e) { window.addEventListener(e, used, { capture: true, passive: true }); });
+        var timer = setInterval(function () { if (document.visibilityState === 'visible' && ++inView >= 10) seen(); }, 1000);
+      })();
+    </script>
     </th:block>
     <meta name="robots" content="noindex" th:if="${canonical == null}" />
 
