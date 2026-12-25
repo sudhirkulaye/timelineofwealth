@@ -16,7 +16,7 @@ public class SeoController {
 
     /** Pages in the left menu plus Contact and Privacy. Add a new public page here as well as to the menu. */
     private static final String[] PAGES = {
-            "/", "/public/economy", "/public/sectors", "/public/consensus", "/public/nifty50stats",
+            "/", "/public/economy", "/public/sectors", "/public/trends", "/public/consensus", "/public/nifty50stats",
             "/public/stocklist", "/public/stockcompare", "/public/stockcompareplus",
             "/public/mflist", "/public/mftypes", "/public/retirementfundcalculation", "/public/retirementfundlasting",
             "/public/contactus", "/public/privacy"

@@ -22,7 +22,7 @@ public class TranslationServiceTest {
     @Before public void setUp() throws Exception {
         tmp.newFolder("mr");
         views = Mockito.mock(AnalystViewService.class);
-        service = new TranslationService(views, tmp.getRoot());
+        service = new TranslationService(views, new TrendsService(new File(tmp.getRoot(), "none.md")), tmp.getRoot());
     }
 
     private void english(String asOf, String bottom, String... nutshell) {
@@ -74,7 +74,7 @@ public class TranslationServiceTest {
         assertEquals("Growth is 6 percent.", service.getEconomy("en").get("bottomLine"));
 
         // a restart keeps it
-        service = new TranslationService(views, tmp.getRoot());
+        service = new TranslationService(views, new TrendsService(new File(tmp.getRoot(), "none.md")), tmp.getRoot());
         assertEquals("वाढ 7 टक्के आहे.", service.getEconomy("mr").get("bottomLine"));
 
         // the next run brings it up to date
@@ -83,6 +83,42 @@ public class TranslationServiceTest {
         assertEquals("वाढ 6 टक्के आहे.", p.get("bottomLine"));
         assertEquals(Arrays.asList("दर वाढले", "रुपया मजबूत"), headlines(p));
         assertEquals("02-Jan-27", p.get("asOf"));
+    }
+
+    private void sectors(String asOf, String... nameAndView) {
+        List<Object> l = new ArrayList<>();
+        for (int i = 0; i < nameAndView.length; i += 2) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("rank", i / 2 + 1);
+            s.put("sector", nameAndView[i]);
+            s.put("view", nameAndView[i + 1]);
+            s.put("details", Collections.singletonList(Collections.singletonMap("text", "Detail of " + asOf)));
+            l.add(s);
+        }
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("asOf", asOf);
+        e.put("sectors", l);
+        Mockito.when(views.getSectors()).thenReturn(e);
+    }
+
+    @Test public void eachSectorLagsOnItsOwn() throws Exception {
+        sectors("31-Dec-2026", "Banks", "Loans grow.", "Cement", "Costs rise.");
+        assertEquals("en", service.getSectors("mr").get("lang"));
+        translate("1.json", "Banks", "बँका", "Loans grow.", "कर्जे वाढत आहेत.", "Cement", "सिमेंट", "Costs rise.", "खर्च वाढत आहे.", "Costs fall.", "खर्च घटत आहे.");
+        assertEquals("31-Dec-2026", service.getSectors("mr").get("asOf"));
+
+        sectors("02-Jan-2027", "Cement", "Costs fall.", "Banks", "Loans slow.");   // changed places; the banks text is not translated
+        Map<String, Object> p = service.getSectors("mr");
+        Map<?, ?> cement = (Map<?, ?>) ((List<?>) p.get("sectors")).get(0), banks = (Map<?, ?>) ((List<?>) p.get("sectors")).get(1);
+        assertEquals("खर्च घटत आहे.", cement.get("view"));
+        assertEquals("बँका", banks.get("sector"));
+        assertEquals("the older text of the same sector", "कर्जे वाढत आहेत.", banks.get("view"));
+        assertEquals("the current rank", 2, banks.get("rank"));
+        assertTrue("the current details, in English", banks.get("details").toString().contains("02-Jan-2027"));
+        assertEquals("Banks", banks.get("english"));
+        assertEquals("31-Dec-2026", p.get("asOf"));
+        assertEquals(0, p.get("pending"));
+        assertEquals("Loans slow.", ((Map<?, ?>) ((List<?>) service.getSectors("en").get("sectors")).get(1)).get("view"));
     }
 
     @Test public void neverCompletedSectionMixesInEnglish() throws Exception {

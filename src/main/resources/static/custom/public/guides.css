@@ -36,6 +36,33 @@
 .gd-chip.crit { background: var(--ink); color: var(--page); }
 .gd-chip.high { background: var(--chip); color: var(--ink); border: 1px solid var(--axis); }
 
+/* Trends */
+.tr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+@media (max-width: 991px) { .tr-grid { grid-template-columns: minmax(0, 1fr); } }
+.tr-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); scroll-margin-top: 80px; }
+.tr-card[open] { grid-column: 1 / -1; }
+.tr-card summary { list-style: none; cursor: pointer; display: block; padding: 12px 14px; }
+.tr-card summary::-webkit-details-marker { display: none; }
+.tr-card summary > span { display: block; }
+.tr-card summary > .tr-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tr-id { font-size: 12px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+a.tr-id { color: var(--accent); }
+.tr-name { font-size: 15px; font-weight: 600; color: var(--ink); margin: 6px 0 4px; }
+.tr-ev { font-size: 13px; line-height: 1.55; color: var(--ink2); }
+.tr-read { font-size: 13px; line-height: 1.55; color: var(--ink); margin-top: 8px; }
+.tr-more { font-size: 12px; color: var(--accent); margin-top: 8px; }
+.tr-card[open] .tr-more { display: none !important; }
+.tr-body { border-top: 1px solid var(--grid); padding: 12px 14px 0; font-size: 13px; line-height: 1.55; color: var(--ink2); }
+.tr-body .ec-det { padding-left: 0; }
+.tr-tilt { font-weight: 600; }
+.tr-tilt.pos { color: var(--pos); }
+.tr-tilt.neg { color: var(--neg); }
+.tr-events { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; line-height: 1.5; }
+.tr-events li { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--grid); }
+.tr-events li:first-child { border-top: 0; }
+.tr-when { font-weight: 600; color: var(--ink); }
+@media (max-width: 767px) { .tr-events li { grid-template-columns: minmax(0, 1fr); } }
+
 /* Economy / Sectors */
 /* words formatted in the research workbook: green, red or black, some of them bold */
 .tw-rich { color: var(--ink); font-weight: 400; }

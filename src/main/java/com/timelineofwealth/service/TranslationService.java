@@ -26,16 +26,18 @@ import java.util.regex.Pattern;
  * Regional-language versions of the research pages, from translations made outside the site (FOLDER, see the
  * Translation_Instructions.md in it).
  *
- *   to_translate_mr.json   written here: every sentence on the page that has no usable translation yet
- *   translated_mr.json     written here: every sentence on the page that has one, for looking up corrections
+ *   to_translate_mr.json   written here: every sentence on the Economy page that has no usable translation yet
+ *   translated_mr.json     written here: every sentence on it that has one, for looking up corrections
+ *   the same with sectors_ and trends_ before the language (to_translate_sectors_mr.json) for the Sectors and Trends pages
  *   mr\*.json              read here: {"id": "translation", ...}; of two files with the same id the later name wins
  *
  * A sentence is known by its id, a hash of its English text and formatting, so moving it on the page changes nothing and
  * rewording it asks for a new translation. Translations whose numbers or formatting differ from the English are refused.
  *
- * The page may lag behind the English: a section (SECTIONS) with sentences still to translate keeps its last complete
+ * The page may lag behind the English: a section (Source.sections) with sentences still to translate keeps its last complete
  * translation, saved in last_complete_mr.json with its date. Whole sections, because items change rank and an old text must
- * not end up under a new headline. A section that was never complete shows its translated paragraphs, the others in English.
+ * not end up under a new headline. Lists whose items have a name of their own (Source.items: sectors, trends) lag item by
+ * item instead. A section that was never complete shows its translated paragraphs, the others in English.
  */
 @Service
 public class TranslationService {
@@ -43,41 +45,81 @@ public class TranslationService {
     static final String FOLDER = "C:/MyDocuments/03Business/05ResearchAndAnalysis/StockInvestments/CoworkProject/Translations";
     /** languages offered; to add one, add its code here, its button in the page and its fixed words in static/custom/public/i18n */
     private static final Set<String> LANGUAGES = new LinkedHashSet<>(Collections.singletonList("mr"));
-    /** the fields of the page data that hold text for the reader; the rest are dates, ranks and fixed values */
-    private static final Set<String> TEXT_FIELDS = new HashSet<>(Arrays.asList(
-            "bottomLine", "headline", "text", "theme", "point", "label", "group", "indicator", "latest"));
-    private static final List<String> SECTIONS = Arrays.asList("bottomLine", "nutshell", "points", "indicators");
+
+    /** A page that can be translated. */
+    private static class Source {
+        final String name, suffix;
+        /** parts of the page data that are replaced as a whole; the first must be translated before a language is offered */
+        final List<String> sections;
+        /** sections that lag item by item -> the field that names an item */
+        final Map<String, String> items = new HashMap<>();
+        /** the fields that hold text for the reader; the rest are dates, ranks and fixed values */
+        final Set<String> fields;
+        /** left in English */
+        final Set<String> english;
+
+        Source(String name, String suffix, List<String> sections, List<String> fields, List<String> english) {
+            this.name = name;
+            this.suffix = suffix;
+            this.sections = sections;
+            this.fields = new HashSet<>(fields);
+            this.english = new HashSet<>(english);
+        }
+        Source items(String section, String by) { items.put(section, by); return this; }
+    }
+    private static final Source ECONOMY = new Source("economy", "", Arrays.asList("bottomLine", "nutshell", "points", "indicators"),
+            Arrays.asList("bottomLine", "headline", "text", "theme", "point", "label", "group", "indicator", "latest"), Collections.emptyList());
+    /** the details of the 39 sectors are very long, so they stay in English; to translate them, take "details" out and add "label" and "text" */
+    private static final Source SECTORS = new Source("sectors", "sectors_", Collections.singletonList("sectors"),
+            Arrays.asList("group", "sector", "view", "brokerA", "brokerB"), Collections.singletonList("details")).items("sectors", "sector");
+    /** changes daily, so the long details of a trend stay in English */
+    private static final Source TRENDS = new Source("trends", "trends_", Arrays.asList("trends", "summary", "changed", "sectors", "events"),
+            Arrays.asList("summary", "changed", "name", "evidence", "read", "sector", "tilt", "names", "when", "event"), Collections.singletonList("details"))
+            .items("trends", "name").items("sectors", "sector");
+    /** of an item that lags, these are still the current ones */
+    private static final List<String> CURRENT = Arrays.asList("rank", "group", "details");
+
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.,]\\d+)*");
 
     private final AnalystViewService analystViews;
+    private final TrendsService trends;
     private final File folder;
     private final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     private final Map<String, Cached> cache = new HashMap<>();
 
-    private static class Cached { Object source; String files; Map<String, Object> page; }
+    private static class Cached { Object source; String files; Map<String, Object> page; boolean ready; }
 
     @Autowired
-    public TranslationService(AnalystViewService analystViews) { this(analystViews, new File(FOLDER)); }
+    public TranslationService(AnalystViewService analystViews, TrendsService trends) { this(analystViews, trends, new File(FOLDER)); }
 
-    TranslationService(AnalystViewService analystViews, File folder) {
+    TranslationService(AnalystViewService analystViews, TrendsService trends, File folder) {
         this.analystViews = analystViews;
+        this.trends = trends;
         this.folder = folder;
     }
 
     /**
      * The Economy summary in a language: the same structure as {@link AnalystViewService#getEconomy}, plus "lang",
-     * "pending" (texts shown in English), "languages" (those with a translated bottom line) and "updated" (language -> date
-     * of its text). Unknown languages get English.
+     * "pending" (texts shown in English for want of a translation), "languages" (those ready to be offered) and "updated"
+     * (language -> date of its text). Unknown languages get English.
      */
-    public Map<String, Object> getEconomy(String lang) {
-        Map<String, Object> english = analystViews.getEconomy();
+    public Map<String, Object> getEconomy(String lang) { return get(ECONOMY, analystViews.getEconomy(), lang); }
+
+    /** The sector scoreboard in a language: {@link AnalystViewService#getSectors} with the same additions. */
+    public Map<String, Object> getSectors(String lang) { return get(SECTORS, analystViews.getSectors(), lang); }
+
+    /** The trends tracker in a language: {@link TrendsService#getTrends} with the same additions. */
+    public Map<String, Object> getTrends(String lang) { return get(TRENDS, trends.getTrends(), lang); }
+
+    private Map<String, Object> get(Source source, Map<String, Object> english, String lang) {
         List<String> ready = new ArrayList<>();
         Map<String, Object> updated = new LinkedHashMap<>();
         updated.put("en", english.get("asOf"));
         Map<String, Object> out = null;
         for (String l : LANGUAGES) {
-            Map<String, Object> page = page(l, english);
-            if (page == null || Objects.equals(page.get("bottomLine"), english.get("bottomLine"))) continue;
+            Cached c = page(source, l, english);
+            if (c == null || !c.ready) continue;
+            Map<String, Object> page = c.page;
             ready.add(l);
             updated.put(l, page.get("asOf"));
             if (l.equals(lang)) out = new LinkedHashMap<>(page);
@@ -91,15 +133,15 @@ public class TranslationService {
         return out;
     }
 
-    private synchronized Map<String, Object> page(String lang, Map<String, Object> english) {
+    private synchronized Cached page(Source source, String lang, Map<String, Object> english) {
         if (english.isEmpty() || !folder.isDirectory()) return null;
         File[] files = new File(folder, lang).listFiles((d, n) -> n.endsWith(".json"));
         if (files == null) files = new File[0];
         Arrays.sort(files, Comparator.comparing(File::getName));
         StringBuilder state = new StringBuilder();
         for (File f : files) state.append(f.getName()).append(f.lastModified()).append('/').append(f.length()).append('|');
-        Cached c = cache.computeIfAbsent(lang, k -> new Cached());
-        if (c.source == english && state.toString().equals(c.files)) return c.page;
+        Cached c = cache.computeIfAbsent(source.suffix + lang, k -> new Cached());
+        if (c.source == english && state.toString().equals(c.files)) return c;
 
         Map<String, String> translations = new HashMap<>();
         for (File f : files) {
@@ -110,15 +152,45 @@ public class TranslationService {
                 logger.error("Translations: could not read {}: {}", f, e.getMessage());
             }
         }
-        Pass pass = new Pass(translations);
-        String completeFile = "last_complete_" + lang + ".json";
+        Pass pass = new Pass(source, translations);
+        String completeFile = "last_complete_" + source.suffix + lang + ".json";
         Map<String, Map<String, Object>> complete = readComplete(completeFile), before = new LinkedHashMap<>(complete);
         Map<String, Object> page = new LinkedHashMap<>(english);
         String oldest = (String) english.get("asOf");
         int pending = 0;
-        for (String section : SECTIONS) {
+        for (String section : source.sections) {
+            String by = source.items.get(section);
+            if (by != null) {
+                List<Object> list = new ArrayList<>();
+                Set<String> names = new HashSet<>();
+                List<?> items = english.get(section) == null ? Collections.emptyList() : (List<?>) english.get(section);
+                for (Object o : items) {
+                    Map<?, ?> item = (Map<?, ?>) o;
+                    String key = section + "/" + item.get(by);
+                    names.add(key);
+                    int counted = pass.pending;
+                    Map<String, Object> out = pass.map(item, section);
+                    int open = pass.pending - counted;
+                    if (open == 0) {
+                        Map<String, Object> done = new LinkedHashMap<>(out);
+                        done.keySet().removeAll(CURRENT);
+                        done.put("asOf", english.get("asOf"));
+                        complete.put(key, done);
+                    } else if (complete.get(key) != null) {
+                        Map<String, Object> older = new LinkedHashMap<>(complete.get(key));
+                        for (String k : CURRENT) if (out.containsKey(k)) older.put(k, out.get(k));
+                        out = older;
+                        if (day((String) out.get("asOf")).isBefore(day(oldest))) oldest = (String) out.get("asOf");
+                    } else pending += open;
+                    out.put("english", item.get(by));   // so that a search for the English name finds it
+                    list.add(out);
+                }
+                complete.keySet().removeIf(k -> k.startsWith(section + "/") && !names.contains(k));
+                page.put(section, list);
+                continue;
+            }
             Map<String, Object> in = new LinkedHashMap<>();
-            for (String k : Arrays.asList(section, section + "Runs")) if (english.get(k) != null) in.put(k, english.get(k));
+            for (String k : Arrays.asList(section, section + "Runs", section + "On")) if (english.get(k) != null) in.put(k, english.get(k));
             int counted = pass.pending;
             Map<String, Object> out = pass.map(in, "");
             int open = pass.pending - counted;
@@ -136,13 +208,15 @@ public class TranslationService {
         page.put("asOf", oldest);
         page.put("lang", lang);
         page.put("pending", pending);
-        write("to_translate_" + lang + ".json", sentences(lang, pass.missing.values()));
-        write("translated_" + lang + ".json", sentences(lang, pass.done.values()));
+        write("to_translate_" + source.suffix + lang + ".json", sentences(source, lang, pass.missing.values()));
+        write("translated_" + source.suffix + lang + ".json", sentences(source, lang, pass.done.values()));
         if (!complete.equals(before)) write(completeFile, complete);
         c.source = english;
         c.files = state.toString();
         c.page = page;
-        return page;
+        String first = source.sections.get(0);
+        c.ready = complete.keySet().stream().anyMatch(k -> k.equals(first) || k.startsWith(first + "/"));
+        return c;
     }
 
     /** the sheet's "As of": 24-Dec-26, 24-Dec-2026 or 2026-12-24; anything else counts as the latest */
@@ -168,10 +242,10 @@ public class TranslationService {
         return new LinkedHashMap<>();
     }
 
-    private static Map<String, Object> sentences(String lang, Collection<Map<String, String>> sentences) {
+    private static Map<String, Object> sentences(Source source, String lang, Collection<Map<String, String>> sentences) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("language", lang);
-        out.put("page", "economy");
+        out.put("page", source.name);
         out.put("written", LocalDateTime.now().withNano(0).toString());
         out.put("count", sentences.size());
         out.put("sentences", sentences);
@@ -194,19 +268,26 @@ public class TranslationService {
         final Map<String, Map<String, String>> missing = new LinkedHashMap<>(), done = new LinkedHashMap<>();
         int pending;
 
-        Pass(Map<String, String> translations) { this.translations = translations; }
+        final Source source;
+
+        Pass(Source source, Map<String, String> translations) {
+            this.source = source;
+            this.translations = translations;
+        }
 
         Map<String, Object> map(Map<?, ?> in, String where) {
             Map<String, Object> out = new LinkedHashMap<>();
             // names the place for the translator: "points 3 Inflation" / "nutshell 2"
             String here = in.get("rank") == null ? where
                     : (where + " " + in.get("rank") + (in.get("theme") == null ? "" : " " + in.get("theme"))).trim();
+            for (String k : Arrays.asList("id", "sector")) if (in.get(k) != null) here = (where + " " + in.get(k)).trim();
             if (in.get("label") != null) here += ", " + in.get("label");
             for (Map.Entry<?, ?> e : in.entrySet()) {
                 String key = (String) e.getKey();
                 Object v = e.getValue();
                 if (key.endsWith("Runs")) continue;   // follows its text below
-                if (v instanceof String && TEXT_FIELDS.contains(key)) {
+                if (source.english.contains(key)) out.put(key, v);
+                else if (v instanceof String && source.fields.contains(key)) {
                     text(out, key, (String) v, in.get(key + "Runs"), here.isEmpty() ? key : here);
                 } else if (v instanceof List) {
                     List<Object> l = new ArrayList<>();

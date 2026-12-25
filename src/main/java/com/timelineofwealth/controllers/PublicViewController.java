@@ -151,6 +151,15 @@ public class PublicViewController {
         return "public/sectors";
     }
 
+    /** Macro and market trends, updated daily (the trends tracker, via /public/api/gettrends). */
+    @RequestMapping(value = "/public/trends")
+    public String trends(HttpServletRequest request, Model model){
+        logger.debug("Visited /public/trends - " + request.getRemoteAddr());
+        model.addAttribute("title", "Market trends and news: what is moving Indian stocks");
+        model.addAttribute("description", "The global and Indian trends behind the market, updated daily: what changed, which sectors gain or lose, and what is coming up.");
+        return "public/trends";
+    }
+
     /**
      * Public pages that are not in the left menu (fragments/publicsidebarmenu.html) redirect to the home page:
      * services, pmsapp, wealthmanagementapp, ethicalstandards, whyindependentadvice, saa, research,

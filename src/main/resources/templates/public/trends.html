@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:include="fragments/header :: common-header" />
+<body class="nav-md">
+<link href="../../static/custom/public/guides.css" th:href="@{/custom/public/guides.css(v=20261225c)}" rel="stylesheet" />
+<div class="container body">
+    <div class="main_container">
+        <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
+        <div th:replace="fragments/publictopnavigation :: common-publictopnavigation" />
+
+        <div class="right_col" role="main">
+            <div class="tw-page gd" id="tr-root">
+                <header class="tw-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+                    <div>
+                        <h1 data-t="">Trends and news</h1>
+                        <p id="tr-summary"></p>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                        <div class="tw-seg" id="tr-lang" role="group" aria-label="Language" hidden="hidden"></div>
+                        <span class="tw-chip" id="tr-asof"></span>
+                    </div>
+                </header>
+                <p class="tw-muted tw-small" id="tr-lang-note" hidden="hidden"></p>
+
+                <section class="tw-card" id="tr-changed-card" hidden="hidden">
+                    <h2><span data-t="">What changed</span> <span class="tw-chip" id="tr-changed-on"></span></h2>
+                    <p class="ec-bottom" id="tr-changed" style="margin-top:6px;font-size:14px"></p>
+                </section>
+
+                <section class="tw-card">
+                    <h2 data-t="">Global trends</h2>
+                    <p class="tw-sub" style="margin:0" data-t="">Priority shows how soon a trend can move the market. Worsening or improving is for Indian shares. Click a trend for details.</p>
+                    <div class="tr-grid" id="tr-global">Loading…</div>
+                </section>
+
+                <section class="tw-card">
+                    <h2 data-t="">India trends</h2>
+                    <div class="tr-grid" id="tr-india"></div>
+                </section>
+
+                <section class="tw-card">
+                    <h2 data-t="">What it means for sectors</h2>
+                    <p class="tw-sub" data-t="">Companies are those in the news, not recommendations.</p>
+                    <div class="tw-scroll">
+                        <table class="table ec-ind" style="margin:0;font-size:13px">
+                            <thead><tr><th data-t="">Sector</th><th data-t="">Effect</th><th data-t="">In the news</th><th data-t="">Trends</th></tr></thead>
+                            <tbody id="tr-sectors"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="tw-card">
+                    <h2 data-t="">Coming up</h2>
+                    <ul class="tr-events" id="tr-events"></ul>
+                </section>
+
+                <p class="tw-muted tw-small" data-t="">Summary of news reports on the dates shown. WSJ: The Wall Street Journal; NYT and DealBook: The New York Times; BS: Business Standard; FT: Financial Times. For information only; not investment advice.</p>
+            </div>
+        </div>
+
+        <div th:replace="fragments/publicfooter :: common-publicfooter" />
+    </div>
+</div>
+<script src="../../static/vendors/jquery/dist/jquery.min.js" th:src="@{/vendors/jquery/dist/jquery.min.js}"></script>
+<script src="../../static/vendors/bootstrap/dist/js/bootstrap.min.js" th:src="@{/vendors/bootstrap/dist/js/bootstrap.min.js}"></script>
+<script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
+<script src="../../static/custom/public/research.js" th:src="@{/custom/public/research.js(v=20261225c)}"></script>
+</body>
+</html>

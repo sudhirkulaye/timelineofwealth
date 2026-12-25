@@ -85,9 +85,17 @@ public class StockChartApi {
         return translationService.getEconomy(lang);
     }
 
-    /** Sector scoreboard and detail (Sector sheet of the research workbook; broker names anonymised). */
+    /** Macro and market trends (the daily trends tracker); ?lang=mr for Marathi. */
+    @RequestMapping(value = "/gettrends", method = RequestMethod.GET)
+    public Map<String, Object> getTrends(@RequestParam(value = "lang", defaultValue = "en") String lang) {
+        return translationService.getTrends(lang);
+    }
+
+    /** Sector scoreboard and detail (Sector sheet of the research workbook; broker names anonymised); ?lang=mr for Marathi. */
     @RequestMapping(value = "/getsectors", method = RequestMethod.GET)
-    public Map<String, Object> getSectors() { return analystViewService.getSectors(); }
+    public Map<String, Object> getSectors(@RequestParam(value = "lang", defaultValue = "en") String lang) {
+        return translationService.getSectors(lang);
+    }
 
     private static final Set<String> INDICES = new HashSet<>(Arrays.asList("NIFTY", "NIFTY200", "BSEMidCap", "BSESmallCap"));
 
