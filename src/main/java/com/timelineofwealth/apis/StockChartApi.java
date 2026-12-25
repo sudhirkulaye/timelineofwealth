@@ -6,6 +6,7 @@ import com.timelineofwealth.repositories.YahooConsensusRepository;
 import com.timelineofwealth.service.AnalystViewService;
 import com.timelineofwealth.service.LiveQuoteService;
 import com.timelineofwealth.service.StockFinancialsService;
+import com.timelineofwealth.service.TranslationService;
 import com.timelineofwealth.service.consensus.BrokerEstimatesService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,11 +29,14 @@ public class StockChartApi {
     private final AnalystViewService analystViewService;
     private final LiveQuoteService liveQuoteService;
     private final BrokerEstimatesService brokerEstimatesService;
+    private final TranslationService translationService;
 
     public StockChartApi(StockUniverseRepository stockUniverseRepository,
                          YahooConsensusRepository yahooConsensusRepository, JdbcTemplate jdbcTemplate,
                          StockFinancialsService stockFinancialsService, AnalystViewService analystViewService,
-                         LiveQuoteService liveQuoteService, BrokerEstimatesService brokerEstimatesService) {
+                         LiveQuoteService liveQuoteService, BrokerEstimatesService brokerEstimatesService,
+                         TranslationService translationService) {
+        this.translationService = translationService;
         this.brokerEstimatesService = brokerEstimatesService;
         this.liveQuoteService = liveQuoteService;
         this.analystViewService = analystViewService;
@@ -75,9 +79,11 @@ public class StockChartApi {
         return liveQuoteService.getQuotes(Arrays.asList(tickers.split(",")));
     }
 
-    /** Macro summary (Economy sheet of the research workbook; broker names anonymised). */
+    /** Macro summary (Economy sheet of the research workbook; broker names anonymised); ?lang=mr for Marathi. */
     @RequestMapping(value = "/geteconomy", method = RequestMethod.GET)
-    public Map<String, Object> getEconomy() { return analystViewService.getEconomy(); }
+    public Map<String, Object> getEconomy(@RequestParam(value = "lang", defaultValue = "en") String lang) {
+        return translationService.getEconomy(lang);
+    }
 
     /** Sector scoreboard and detail (Sector sheet of the research workbook; broker names anonymised). */
     @RequestMapping(value = "/getsectors", method = RequestMethod.GET)

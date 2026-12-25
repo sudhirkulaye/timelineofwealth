@@ -81,6 +81,71 @@ final class RichText {
         return out;
     }
 
+    static RichText fromRuns(List<Map<String, String>> runs) {
+        RichText out = of("", (byte) 0);
+        for (Map<String, String> r : runs) {
+            String s = r.get("s");
+            out = out.append(of(r.get("t"), (byte) ((s.contains("b") ? BOLD : 0) | (s.contains("g") ? GREEN : 0) | (s.contains("r") ? RED : 0))));
+        }
+        return out;
+    }
+
+    // ---------- text for translators: "<g>Loans are growing <b>19 percent</b>.</g>" ----------
+    static final Pattern MARK = Pattern.compile("</?[grb]>");
+
+    /** the text with its format as marks: g green, r red, b bold (always inside g or r) */
+    String marked() {
+        StringBuilder b = new StringBuilder();
+        int now = 0;
+        for (int i = 0; i <= style.length; i++) {
+            int next = i < style.length ? style[i] : 0;
+            if (next != now) {
+                boolean colour = (next & ~BOLD) != (now & ~BOLD);
+                if ((now & BOLD) != 0 && (colour || (next & BOLD) == 0)) { b.append("</b>"); now &= ~BOLD; }
+                if (colour && now != 0) b.append((now & GREEN) != 0 ? "</g>" : "</r>");
+                if (colour && (next & ~BOLD) != 0) b.append((next & GREEN) != 0 ? "<g>" : "<r>");
+                if ((next & BOLD) != 0 && (now & BOLD) == 0) b.append("<b>");
+                now = next;
+            }
+            if (i < style.length) b.append(text.charAt(i));
+        }
+        return b.toString();
+    }
+
+    /** reads {@link #marked} text back */
+    static RichText parse(String marked) {
+        RichText out = of("", (byte) 0);
+        Matcher m = MARK.matcher(marked);
+        int last = 0, now = 0;
+        while (m.find()) {
+            out = out.append(of(marked.substring(last, m.start()), (byte) now));
+            String k = m.group();
+            int bit = k.contains("b") ? BOLD : k.contains("g") ? GREEN : RED;
+            now = k.startsWith("</") ? now & ~bit : now | bit;
+            last = m.end();
+        }
+        return out.append(of(marked.substring(last), (byte) now));
+    }
+
+    /** the gap between two sentences; "Dr. Kumar", "U.S. rates" and "vs. 5%" are not ends of a sentence */
+    private static final Pattern GAP = Pattern.compile(
+            "\\s*\\n\\s*|(?<=[.!?])(?<!\\b(?:Dr|Mr|Ms|Mrs|Prof|No|Rs|St|vs|approx|[A-Z])\\.)\\s+(?=[\\p{Lu}\\d₹$~\"'“‘(])");
+
+    /** sentences and the gaps between them, in order: joined together they are this text */
+    List<RichText> sentences() {
+        List<RichText> out = new ArrayList<>();
+        Matcher m = GAP.matcher(text);
+        int last = 0;
+        while (m.find()) {
+            if (m.start() > last) out.add(part(last, m.start()));
+            out.add(part(m.start(), m.end()));
+            last = m.end();
+        }
+        if (last < text.length()) out.add(part(last, text.length()));
+        return out;
+    }
+    private RichText part(int a, int b) { return new RichText(text.substring(a, b), Arrays.copyOfRange(style, a, b)); }
+
     /** GREEN or RED for a font colour such as "FF00B050"; 0 for black, grey, blue, amber and theme colours. */
     static byte colour(String argb) {
         if (argb == null || !argb.matches("[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}")) return 0;
