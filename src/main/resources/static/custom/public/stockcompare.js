@@ -209,6 +209,10 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
             var card = document.createElement('section');
             card.className = 'tw-card';
             var title = String(first.title).replace(/^annaul/i, 'Annual');
+            // the same measure in different units (MW, MT): the unit goes to each stock's name, not the heading
+            var mixed = perStock.some(function (x) { return x.c.title !== first.title; });
+            if (mixed) title = title.replace(/\s*\([^()]*\)$/, '') + ' (different units)';
+            var unitOf = function (c) { var m = mixed && /\(([^()]*)\)$/.exec(c.title); return m ? ', ' + m[1] : ''; };
             card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">' +
                 '<h2>' + escHtml(title) + '</h2>' +
                 (!single && names.length > 1 ? '<select class="form-control" style="width:auto;max-width:220px;height:30px;padding:2px 8px;font-size:12.5px">' +
@@ -235,7 +239,7 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
                         if (said.length) own.push(x.st.ticker + ': ' + said.join(' + '));
                         var approx = list.some(function (s) { return /^approx/i.test(s.note || ''); });
                         series.push({
-                            name: x.st.ticker + (approx ? ' (approx)' : ''), color: idx, type: 'line',
+                            name: x.st.ticker + unitOf(x.c) + (approx ? ' (approx)' : ''), color: idx, type: 'line',
                             data: addUp(list.map(function (s) { return aligned(x.c, s, labels); }), list.map(function (s) { return s.note; }))
                         });
                         return;

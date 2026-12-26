@@ -1148,7 +1148,8 @@ public class CommonService {
      *   series_label  = optional legend name for a row_label series
      *   transform     = optional ttm / ttm_growth / ttm_weighted / noplat / ttm_noplat (see transformed())
      * Columns are the block's period labels (FY26 / FY27Q2, header "FIN Years" / "Quarters" in column C) whose
-     * period has ended; trailing periods with no value yet are dropped. Returns null when nothing is found.
+     * period has ended. A title without a unit in brackets gets the one typed in column H of the heading or row,
+     * so one general chart ("Capacity") serves stocks with different units; trailing periods with no value yet are dropped. Returns null when nothing is found.
      * A "Market Cap" row (no transform) is completed from the NSE price history: see marketCap().
      */
     private CustomChartData labelChart(Sheet sheet, FormulaEvaluator ev, Map<String, String> p, int comboId,
@@ -1204,9 +1205,12 @@ public class CommonService {
         List<String> notes = null;                // per period, for computed Market Cap values
         String seriesType = p.getOrDefault("series_chart_type", chartType);
         String under = p.get("series_under");
+        int unitRow = -1;                         // sheet row whose column H holds the unit
         if (under != null) {
-            int i = rowLabels.indexOf(under.trim());
-            if (i < 0) return null;
+            int i = 0;                            // headings stand in column C; a line in D may have the same text
+            while (i < rows.size() && !(mainRow.get(i) && rowLabels.get(i).equals(under.trim()))) i++;
+            if (i == rows.size()) return null;
+            unitRow = rows.get(i);
             for (int j = i + 1; j < rows.size() && !mainRow.get(j); j++) {
                 if (rowLabels.get(j).equals(under.trim())) continue;          // subtotal row
                 List<Double> v = valuesAt(sheet, rows.get(j), cols, ev);
@@ -1247,10 +1251,15 @@ public class CommonService {
             s.setValues(v);
             s.setChartType(chartType);
             for (int j = start; transform.isEmpty() && j < rowLabels.size(); j++)
-                if (rowLabels.get(j).equals(label) && unitOk.test(j)) { ownNames(s, sheet, rows.get(j), ev); break; }
+                if (rowLabels.get(j).equals(label) && unitOk.test(j)) { ownNames(s, sheet, rows.get(j), ev); unitRow = rows.get(j); break; }
             series.add(s);
         }
         if (series.isEmpty()) return null;
+        if (unitRow >= 0 && title.indexOf('(') < 0) {
+            String unit = safeText(cellAt(sheet, unitRow, 7), ev).trim().replaceAll("^\\((.*)\\)$", "$1")
+                    .replace("\u20B9 crore", "Rs. Cr").replace("\u20B9", "Rs. ").replaceAll("\\s+", " ").trim();
+            if (unit.matches(".*[\\p{L}%#$].*") && !title.toLowerCase(Locale.ROOT).contains(unit.toLowerCase(Locale.ROOT))) title = title + " (" + unit + ")";      // not the scale numbers of the volume rows
+        }
 
         // drop leading and trailing periods with no value in any series (years before the history starts,
         // the latest quarter not filled in yet)
