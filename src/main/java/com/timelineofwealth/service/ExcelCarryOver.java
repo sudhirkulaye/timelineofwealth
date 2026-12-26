@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  *  - Typed values (numbers, text, dates) are copied with their formatting, so manual inputs (segments, other
  *    information, bank data, model assumptions, forecasts) survive. For reported periods a template formula
  *    wins over a typed/pasted value (the history must follow the Data Sheet), except Share Price and Result
- *    Date rows.
+ *    Date rows, and annual cash flow / balance sheet figures typed from the annual report ({@link #annualReportYears}).
  *  - Typed values of Share Price, Market Cap, EPS (Diluted) and Result Date are kept for reported periods too.
  *  - Where the new cell is empty, an old formula is copied as a formula, moved like an Excel copy (relative
  *    references follow the shifted columns), e.g. the user's formulas on the Other Information pages. Formulas
@@ -160,6 +160,7 @@ public class ExcelCarryOver {
         if (split != null) log.append(split).append("; ");
         int eps = checkTypedEps();
         if (eps > 0) log.append(eps).append(" typed EPS off profit/shares, template formula restored; ");
+        checkTally();
         for (String name : DROP_SHEETS) {
             int ix = newWb.getSheetIndex(name);
             if (ix >= 0) { newWb.removeSheetAt(ix); log.append("dropped ").append(name).append("; "); }
@@ -294,6 +295,7 @@ public class ExcelCarryOver {
         Map<Integer, Integer> rows = rowMap(lo, ln);
         checkRows(os, lo, ln, rows);
         Set<String> noCost = costGuard(ns, ln);
+        Set<String> report = os.getSheetName().equals("HistoricalData") ? annualReportYears(os, ns, lo, ln, rows) : Collections.<String>emptySet();
         for (Map.Entry<Integer, Integer> e : rows.entrySet()) {
             Row or = os.getRow(e.getKey());
             if (or == null) continue;
@@ -332,7 +334,10 @@ public class ExcelCarryOver {
                 // reported periods: the template's formulas (Data Sheet links and calculations) win over values
                 // pasted in old workbooks; typed share prices / result dates are kept
                 boolean templateWins = period != null && isActual(label(period))
-                        && !(keepTyped(lo.label.get(e.getKey())) && !isZero(oc));
+                        && !(keepTyped(lo.label.get(e.getKey())) && !isZero(oc))
+                        && !(oc.getCellType() == Cell.CELL_TYPE_NUMERIC && os.getSheetName().equals("HistoricalData")
+                             && annualStatement(ln.block.get(nr))
+                             && (!isZero(oc) || report.contains(ln.block.get(nr) + "|" + label(period))));
                 copy(oc, nc_, templateWins);
             }
             if (os.getSheetName().equals("HistoricalData") && lo.label.get(e.getKey()) != null
@@ -347,6 +352,66 @@ public class ExcelCarryOver {
             if (renamed.contains(e.getKey()) && (os.getSheetName().equals("HistoricalData") || os.getSheetName().equals("ModelBFSI"))) {                 // the old name is what the company calls it
                 Cell own = target.getCell(OWN_NAME, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
                 if (own.getCellType() == Cell.CELL_TYPE_BLANK) own.setCellValue(lo.label.get(e.getKey()));
+            }
+        }
+    }
+
+    /**
+     * Annual cash flow and balance sheet: the template maps these rows to the Data Sheet. For a stock followed closely
+     * the user puts the annual report's figure over the mapping formula, so a typed number always stays. A typed 0
+     * stays too when that year has annual report detail (a number in a row the template leaves blank), e.g. Other
+     * Non-Current Liabilities 0 after its amounts went to their proper rows. Returns those years as "block|FY26".
+     */
+    private Set<String> annualReportYears(XSSFSheet os, XSSFSheet ns, Layout lo, Layout ln, Map<Integer, Integer> rows) {
+        Set<String> years = new HashSet<>();
+        for (Map.Entry<Integer, Integer> e : rows.entrySet()) {
+            int r = e.getKey(), nr = e.getValue();
+            Row or = os.getRow(r), row = ns.getRow(nr);
+            if (or == null || !annualStatement(ln.block.get(nr)) || !lo.header.containsKey(r) || !ln.header.containsKey(nr)) continue;
+            Map<String, Integer> np = ln.periods.get(ln.header.get(nr));
+            for (Map.Entry<String, Integer> p : lo.periods.get(lo.header.get(r)).entrySet()) {
+                Cell oc = or.getCell(p.getValue());
+                if (oc == null || oc.getCellType() != Cell.CELL_TYPE_NUMERIC || isZero(oc) || np.get(p.getKey()) == null) continue;
+                Cell nc = row == null ? null : row.getCell(np.get(p.getKey()));
+                if (nc == null || nc.getCellType() != Cell.CELL_TYPE_FORMULA) years.add(ln.block.get(nr) + "|" + label(p.getKey()));
+            }
+        }
+        return years;
+    }
+
+    private static boolean annualStatement(String block) {
+        return block != null && (block.startsWith("Annual Cash Flow") || block.startsWith("Annual Balance Sheet"));
+    }
+
+    /** warns about years whose balance sheet does not tally after the merge (row "Check") */
+    private void checkTally() {
+        XSSFSheet s = newWb.getSheet("HistoricalData");
+        if (s == null) return;
+        newEv.clearAllCachedResultValues();
+        Layout l = layout(s, newEv);
+        for (Map.Entry<Integer, String> e : l.label.entrySet()) {
+            boolean check = e.getValue().equals("Check"), total = e.getValue().equals("Total Assets");
+            if (!(check || total) || !annualStatement(l.block.get(e.getKey())) || !l.header.containsKey(e.getKey())) continue;
+            Map<String, Integer> periods = l.periods.get(l.header.get(e.getKey()));
+            int newest = -1;
+            for (Map.Entry<String, Integer> p : periods.entrySet())
+                if (isActual(label(p.getKey()))) newest = Math.max(newest, p.getValue());
+            Row screener = newWb.getSheet("Data Sheet").getRow(65);          // Screener's balance sheet total, newest year in K
+            for (Map.Entry<String, Integer> p : periods.entrySet()) {
+                Cell c = s.getRow(e.getKey()).getCell(p.getValue());
+                CellValue v;
+                try { v = c == null ? null : newEv.evaluate(c); } catch (Exception unsupported) { continue; }
+                if (v == null || v.getCellType() != Cell.CELL_TYPE_NUMERIC) continue;
+                if (total) {
+                    int col = 10 - (newest - p.getValue());
+                    Cell d = screener == null || col < 1 || col > 10 ? null : screener.getCell(col);
+                    double t = d != null && d.getCellType() == Cell.CELL_TYPE_NUMERIC ? d.getNumericCellValue() : 0;
+                    if (t > 0 && v.getNumberValue() / t > 8 && v.getNumberValue() / t < 12)
+                        warnings.add("CHECK: HistoricalData balance sheet " + label(p.getKey())
+                                + " is ten times Screener's total, typed in Rs. million instead of crore?");
+                } else if (Math.abs(v.getNumberValue()) > 1)
+                    warnings.add("CHECK: HistoricalData balance sheet " + label(p.getKey()) + " does not tally, difference "
+                            + Math.round(v.getNumberValue()));
             }
         }
     }
