@@ -758,16 +758,17 @@
     // generic series (mostly repeat the Revenue / EBITDA / EPS card): shown only with "Show all".
     // Market cap is deliberately not here: it stays with the company-specific charts.
     // The generic balance-sheet / return / valuation charts of the default set (HistoricalData) are here too.
-    var WB_CORE = /(noplat|revenue \(rs|ttm revenue|revenue growth|total revenue|\bopm\b|\bpat\b|net profit margin|roic|ev \/ ebit|invested capital|avg\. borrowings|total equity and liabilities|borrowings \(rs|property, plant|inventories \(rs|cash and cash|trade receivables)/i;
+    var WB_CORE = /(noplat|revenue \(rs|ttm revenue|revenue growth|total revenue|\bopm\b|\bpat\b|net profit margin|roic|ev \/ ebit|invested capital|avg\. borrowings|total equity and liabilities|borrowings \(rs|property, plant|inventories \(rs|cash and cash|trade receivables|implied forward pe|ttm pe|return on equity|\broce\b|interest coverage|net debt|debt to equity|cash flow|annual capex|(inventory|receivable|payable) days)/i;
 
     function wbIsAnnual(c) { return /^(annual|annaul)\b/i.test(c.title); }
     function wbTitle(t) { return t.replace(/^annaul/i, 'Annual').replace(/^(Quarterly|Annual)\s+/i, ''); }
     function wbPct(c, series) {
         if (!/%/.test(c.title)) return false;
         if (c.bank) return true;          // ModelBFSI ratios are always fractions
-        var mx = 0;
-        series.forEach(function (s) { (s.values || []).forEach(function (v) { if (v != null && isFinite(v)) mx = Math.max(mx, Math.abs(v)); }); });
-        return mx <= 3;   // stored as fractions
+        var a = [];
+        series.forEach(function (s) { (s.values || []).forEach(function (v) { if (v != null && isFinite(v)) a.push(Math.abs(v)); }); });
+        a.sort(function (x, y) { return x - y; });
+        return !a.length || a[a.length >> 1] <= 3;   // stored as fractions; the middle value, so one jump of 400% does not decide
     }
     function wbFmt(v, isPct) {
         if (v == null || !isFinite(v)) return '–';
@@ -860,7 +861,7 @@
                 xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLine: { lineStyle: { color: P.axis } },
                          axisLabel: Object.assign(baseText(P), { hideOverlap: true }) },
                 yAxis: { type: 'value', scale: !stacked && firstType === 'line', splitNumber: 3,
-                         axisLabel: Object.assign(baseText(P), { formatter: function (v) { return isPct ? Math.round(v * 100) + '%' : axisNum(v); } }),
+                         axisLabel: Object.assign(baseText(P), { formatter: function (v) { return isPct ? +(v * 100).toFixed(1) + '%' : axisNum(v); } }),
                          splitLine: { lineStyle: { color: P.grid } } },
                 series: series.map(function (s) {
                     var type = (s.chartType || c.chartType) === 'bar' ? 'bar' : 'line';

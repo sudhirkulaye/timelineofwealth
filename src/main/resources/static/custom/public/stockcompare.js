@@ -153,9 +153,10 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
     }
     function isPct(c, list) {
         if (!/%/.test(c.title)) return false;
-        var mx = 0;
-        list.forEach(function (a) { a.forEach(function (v) { if (v != null && isFinite(v)) mx = Math.max(mx, Math.abs(v)); }); });
-        return mx <= 3;   // stored as fractions
+        var all = [];
+        list.forEach(function (a) { a.forEach(function (v) { if (v != null && isFinite(v)) all.push(Math.abs(v)); }); });
+        all.sort(function (x, y) { return x - y; });
+        return !all.length || all[all.length >> 1] <= 3;   // stored as fractions; the middle value, so one jump of 400% does not decide
     }
     function periodLabel(l) {
         var m = /^FY(\d{2})Q([1-4])$/.exec(l);

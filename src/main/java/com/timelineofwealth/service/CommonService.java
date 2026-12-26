@@ -1139,6 +1139,8 @@ public class CommonService {
      *   sheet_name    = HistoricalData (or ModelBFSI)
      *   block         = Quarterly Income Statement      title of the block in column B (prefix match)
      *   row_label     = Revenue                          one series: the row with this label (column C or D)
+     *                                                    "Inventories | (days)" also asks for that unit in column H,
+     *                                                    for labels that stand twice in a block
      *   row_under     = BORROWING & INTEREST EXPENSES    optional: look for row_label only below this label
      *   series_under  = Segmental Revenue                instead of row_label: one series per row below this
      *                                                    sub-header, up to the next column-C row (the subtotal
@@ -1224,9 +1226,13 @@ public class CommonService {
                 if (from < 0) return null;
             }
             final int start = from;
+            int bar = label.indexOf('|');
+            final String unit = bar < 0 ? null : label.substring(bar + 1).trim();
+            if (bar >= 0) label = label.substring(0, bar).trim();
+            java.util.function.IntPredicate unitOk = j -> unit == null || unit.equals(safeText(cellAt(sheet, rows.get(j), 7), ev).trim());
             java.util.function.Function<String, List<Double>> row = l -> {
                 for (int j = start; j < rowLabels.size(); j++)
-                    if (rowLabels.get(j).equals(l.trim())) return valuesAt(sheet, rows.get(j), cols, ev);
+                    if (rowLabels.get(j).equals(l.trim()) && unitOk.test(j)) return valuesAt(sheet, rows.get(j), cols, ev);
                 return null;
             };
             String transform = p.getOrDefault("transform", "").trim();
@@ -1241,7 +1247,7 @@ public class CommonService {
             s.setValues(v);
             s.setChartType(chartType);
             for (int j = start; transform.isEmpty() && j < rowLabels.size(); j++)
-                if (rowLabels.get(j).equals(label)) { ownNames(s, sheet, rows.get(j), ev); break; }
+                if (rowLabels.get(j).equals(label) && unitOk.test(j)) { ownNames(s, sheet, rows.get(j), ev); break; }
             series.add(s);
         }
         if (series.isEmpty()) return null;

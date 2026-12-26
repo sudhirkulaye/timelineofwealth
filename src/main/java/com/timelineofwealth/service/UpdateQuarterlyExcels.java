@@ -58,6 +58,7 @@ public class UpdateQuarterlyExcels {
 
             if (!oldFile.exists()) {
                 System.out.println("Old file " + oldFileName + " not found in " + previousFolder);
+                alignNewStock(newFile);
                 continue;
             }
 
@@ -178,6 +179,8 @@ public class UpdateQuarterlyExcels {
                 System.out.println(newFile.getName() + ": SKIPPED, " + mismatch + " - re-download it from Screener");
                 return;
             }
+            String moved = alignQuarters(newWb);
+            if (moved != null) System.out.println(newFile.getName() + ": " + moved);
             for (XSSFWorkbook wb : new XSSFWorkbook[]{oldWb, newWb}) {
                 XSSFSheet ds = wb.getSheet("Data Sheet");
                 if (ds == null) continue;
@@ -194,6 +197,102 @@ public class UpdateQuarterlyExcels {
                     + BACKUP + File.separator + backup.getName());
             for (String w : carry.warnings) System.out.println("    " + w);
         }
+    }
+
+    /** a stock without an old workbook (a new listing) is not merged, but its quarters are put in the right columns */
+    static void alignNewStock(File file) {
+        try (FileInputStream in = new FileInputStream(file); XSSFWorkbook wb = new XSSFWorkbook(in)) {
+            String moved = alignQuarters(wb);
+            if (moved == null) return;
+            File copy = backup(file);
+            try (FileOutputStream out = new FileOutputStream(file)) { wb.write(out); }
+            System.out.println(file.getName() + ": " + moved + ", download kept as " + BACKUP + File.separator + copy.getName());
+        } catch (Exception e) {
+            System.err.println("Quarters not aligned for " + file.getName() + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * The template reads the ten quarters of the Data Sheet by position, but Screener sometimes puts a quarter in the
+     * wrong column when others are missing (a new listing: Sep 2025 between Dec 2025 and Jun 2026). Every quarter is moved
+     * to the column of its own Report Date, counted back from the last one; a quarter without figures stays blank.
+     * Returns what was moved, or null when all dates were in place.
+     */
+    static String alignQuarters(XSSFWorkbook wb) {
+        XSSFSheet ds = wb.getSheet("Data Sheet");
+        if (ds == null) return null;
+        int first = -1;
+        for (int r = 0; r <= ds.getLastRowNum() && first < 0; r++) {
+            Row row = ds.getRow(r), next = ds.getRow(r + 1);
+            if (label(row).equals("Quarters") && label(next).equals("Report Date")) first = r + 1;
+        }
+        if (first < 0) return null;
+        final int from = 1, to = 10;
+        Row dates = ds.getRow(first);
+        int[] month = new int[to + 1];
+        for (int c = from; c <= to; c++) {
+            Cell d = dates.getCell(c);
+            if (d == null || d.getCellTypeEnum() != CellType.NUMERIC) return null;
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(d.getDateCellValue());
+            month[c] = cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH);
+        }
+        int last = first;
+        while (!label(ds.getRow(last + 1)).isEmpty()) last++;
+        int[] source = new int[to + 1];                       // for each column, the column its quarter is in now
+        boolean inPlace = true;
+        for (int c = from; c <= to; c++) {
+            int want = month[to] - 3 * (to - c);
+            if (month[c] != want) inPlace = false;
+            for (int k = from; k <= to; k++)
+                if (month[k] == want && (source[c] == 0 || (!hasFigures(ds, first, last, source[c]) && hasFigures(ds, first, last, k)))) source[c] = k;
+        }
+        if (inPlace) return null;
+        Set<Integer> used = new HashSet<>();
+        for (int k : source) used.add(k);
+        for (int k = from; k <= to; k++)
+            if (!used.contains(k) && hasFigures(ds, first, last, k)) return "CHECK the Report Dates of the quarters in the Data Sheet, they do not fit";
+
+        StringBuilder what = new StringBuilder();
+        for (int r = first + 1; r <= last; r++) {
+            Row row = ds.getRow(r);
+            Double[] v = new Double[to + 1];
+            for (int c = from; c <= to; c++) {
+                Cell cell = row.getCell(c);
+                v[c] = cell != null && cell.getCellTypeEnum() == CellType.NUMERIC ? cell.getNumericCellValue() : null;
+            }
+            for (int c = from; c <= to; c++) {
+                if (source[c] == c) continue;
+                Cell cell = row.getCell(c, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+                Double x = source[c] == 0 ? null : v[source[c]];
+                if (x == null) cell.setCellType(CellType.BLANK); else cell.setCellValue(x);
+            }
+        }
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MMM yyyy", Locale.ENGLISH);
+        for (int c = from; c <= to; c++) {
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            int want = month[to] - 3 * (to - c);
+            cal.set(want / 12, want % 12, 1);
+            cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH));
+            if (source[c] != c) what.append(what.length() == 0 ? "" : ", ").append(f.format(cal.getTime()))
+                    .append(source[c] == 0 ? " has no figures from Screener" : " moved to its own column");
+            if (month[c] != want) dates.getCell(c).setCellValue(cal.getTime());
+        }
+        return "quarters put in order: " + what;
+    }
+
+    private static String label(Row row) {
+        Cell c = row == null ? null : row.getCell(0);
+        return c != null && c.getCellTypeEnum() == CellType.STRING ? c.getStringCellValue().trim() : "";
+    }
+
+    private static boolean hasFigures(XSSFSheet ds, int first, int last, int c) {
+        for (int r = first + 1; r <= last; r++) {
+            Cell cell = ds.getRow(r).getCell(c);
+            if (cell != null && cell.getCellTypeEnum() == CellType.NUMERIC) return true;
+        }
+        return false;
     }
 
     private static File backup(File file) throws IOException {

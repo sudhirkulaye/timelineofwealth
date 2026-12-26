@@ -6,6 +6,7 @@ import org.apache.poi.ss.formula.FormulaType;
 import org.apache.poi.ss.formula.ptg.AreaPtgBase;
 import org.apache.poi.ss.formula.ptg.Ptg;
 import org.apache.poi.ss.formula.ptg.RefPtgBase;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.*;
 
@@ -21,8 +22,8 @@ import java.util.regex.Pattern;
  *  - A row renamed in the template is matched through the alias list (row_aliases.properties: standard name = old
  *    name | old name; capitals do not matter); the template's name is kept then
  *    and the old name goes to column AJ (outside the printed area).
- *  - Column F holds the company's own name of a row (column C / D: the generic name, the same for all peers). It is
- *    carried like any typed text, and columns E and F stay as wide as they were made.
+ *  - Column AJ holds the company's own name of a row (column C / D: the generic name, the same for all peers) and
+ *    column AN a note on its scope. They are carried like any typed text; column widths are never changed.
  *  - Rows with typed numbers that find no place in the new workbook, or land by position on a history row with
  *    another real name, are listed in {@link #warnings}: nothing is dropped silently.
  *  - Inside a block, columns under a period header (a row with FY26 / FY27Q2 labels) are matched by label,
@@ -35,7 +36,8 @@ import java.util.regex.Pattern;
  *  - Where the new cell is empty, an old formula is copied as a formula, moved like an Excel copy (relative
  *    references follow the shifted columns), e.g. the user's formulas on the Other Information pages. Formulas
  *    that read the Data Sheet directly go in as values, which fills the history columns Screener no longer
- *    provides (the 11th/12th quarter or year). Formulas of the new workbook are kept.
+ *    provides (the 11th/12th quarter or year); so do formulas that would now read left of the first period (the
+ *    change against a quarter that has dropped out). Formulas of the new workbook are kept.
  *  - Formatting of empty cells is copied too, so custom pages keep their look.
  *  - Cost history: a typed cost item is not carried into a column where the template already takes the costs from the
  *    Data Sheet (the template leaves the other items blank there; a typed breakdown would count on top of Screener's
@@ -52,6 +54,20 @@ public class ExcelCarryOver {
     public static final Set<String> SKIP_SHEETS = new HashSet<>(Arrays.asList("Data Sheet", "Customization", "Analysts&Consensus"));
     /** sheets removed from the new workbook */
     public static final Set<String> DROP_SHEETS = new HashSet<>(Collections.singletonList("Analysts&Consensus"));
+
+    /**
+     * Template errors corrected on 2026-12-26: old cells that must not bring the error back. The four quarter-number
+     * rows held 2, 2, 4 instead of 2, 3, 4; the others are stray formulas, two units and misspelt headings.
+     */
+    private static final Map<String, Set<String>> CORRECTED = new HashMap<>();
+    static {
+        CORRECTED.put("HistoricalData", new HashSet<>(Arrays.asList("L89", "L131", "L220", "L360", "I544", "V568", "V570", "V571",
+                "Y235", "Z235", "AA235", "AB235", "AC235", "AD235", "AE235", "AF235", "AG235", "AH235", "Y271", "Y359")));
+        CORRECTED.put("Assumptions&Scenario", new HashSet<>(Arrays.asList("H94", "H112", "H147", "H159")));
+        CORRECTED.put("ModelBFSI", new HashSet<>(Collections.singletonList("D163")));
+    }
+    /** quarterly growth rows of old workbooks that compared with the previous quarter; the template now uses the year before */
+    private static final Pattern PREVIOUS_QUARTER = Pattern.compile("^IFERROR\\(([A-Z]+)(\\d+)/([A-Z]+)\\2-1, ?0\\)$");
 
     private static final Pattern PERIOD = Pattern.compile("^FY\\d{2}(Q[1-4])?$");
     /** rows whose typed (non-formula) values beat the template formula, annual and quarterly */
@@ -72,6 +88,8 @@ public class ExcelCarryOver {
     /** typed data that needs a look after the merge */
     public final List<String> warnings = new ArrayList<>();
     private final FormulaEvaluator oldEv, newEv;
+    /** first period column of the row being copied, in the old and the new sheet (-1: the row has no periods) */
+    private int oldFirst = -1, newFirst = -1;
     private final Map<Short, XSSFCellStyle> styleCache = new HashMap<>();
     private final DataFormatter fmt = new DataFormatter();
 
@@ -289,9 +307,16 @@ public class ExcelCarryOver {
             Map<Integer, String> colLabel = new HashMap<>();
             if (op != null) for (Map.Entry<String, Integer> p : op.entrySet()) colLabel.put(p.getValue(), p.getKey());
 
+            oldFirst = op == null ? -1 : Collections.min(op.values());
+            newFirst = np == null ? -1 : Collections.min(np.values());
+
+            Set<String> corrected = CORRECTED.getOrDefault(os.getSheetName(), Collections.<String>emptySet());
+
             for (Cell oc : or) {
                 int c = oc.getColumnIndex();
                 int nc = c;
+                if (corrected.contains(CellReference.convertNumToColString(c) + (e.getKey() + 1))) continue;
+                if (previousQuarterGrowth(oc, colLabel.get(c))) continue;
                 if (c >= 2 && c <= 4 && renamed.contains(e.getKey())) continue;   // keep the template's row name
                 String period = colLabel.get(c);
                 if (period != null) {                         // a period column: follow the label
@@ -310,6 +335,15 @@ public class ExcelCarryOver {
                         && !(keepTyped(lo.label.get(e.getKey())) && !isZero(oc));
                 copy(oc, nc_, templateWins);
             }
+            if (os.getSheetName().equals("HistoricalData") && lo.label.get(e.getKey()) != null
+                    && lo.label.get(e.getKey()).startsWith("Total Volume") && op != null && np != null && hasTyped(or, op.values()))
+                for (Map.Entry<String, Integer> p : op.entrySet()) {      // a gap in the headcount or volume stays a gap, not revenue
+                    Cell gap = or.getCell(p.getValue());
+                    Cell fresh = np.get(p.getKey()) == null ? null : target.getCell(np.get(p.getKey()));
+                    if ((gap == null || gap.getCellType() == Cell.CELL_TYPE_BLANK) && fresh != null && isActual(label(p.getKey()))
+                            && fresh.getCellType() == Cell.CELL_TYPE_FORMULA && !fresh.isPartOfArrayFormulaGroup())
+                        fresh.setCellType(Cell.CELL_TYPE_BLANK);
+                }
             if (renamed.contains(e.getKey()) && (os.getSheetName().equals("HistoricalData") || os.getSheetName().equals("ModelBFSI"))) {                 // the old name is what the company calls it
                 Cell own = target.getCell(OWN_NAME, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
                 if (own.getCellType() == Cell.CELL_TYPE_BLANK) own.setCellValue(lo.label.get(e.getKey()));
@@ -341,6 +375,14 @@ public class ExcelCarryOver {
      *  formula there is only a placeholder = revenue) keep typed numbers */
     private static boolean keepTyped(String label) {
         return label != null && (KEEP_TYPED.contains(label) || label.startsWith("Total Volume"));
+    }
+
+    private static boolean hasTyped(Row row, Collection<Integer> columns) {
+        for (int c : columns) {
+            Cell cell = row.getCell(c);
+            if (cell != null && cell.getCellType() == Cell.CELL_TYPE_NUMERIC && !isZero(cell)) return true;
+        }
+        return false;
     }
 
     /** a typed 0 is a placeholder, not data: the template formula is kept */
@@ -445,6 +487,18 @@ public class ExcelCarryOver {
         return n;
     }
 
+    /** true for a growth formula of a quarter that reads the column just before it */
+    private static boolean previousQuarterGrowth(Cell c, String period) {
+        if (period == null || !label(period).contains("Q") || c.getCellType() != Cell.CELL_TYPE_FORMULA) return false;
+        java.util.regex.Matcher m = PREVIOUS_QUARTER.matcher(c.getCellFormula());
+        return m.matches() && CellReference.convertColStringToIndex(m.group(1)) - CellReference.convertColStringToIndex(m.group(3)) == 1;
+    }
+
+    /** true when a reference to a period column would land left of the new sheet's first period */
+    private boolean leavesPeriods(int col, int dCol) {
+        return dCol < 0 && oldFirst >= 0 && newFirst >= 0 && col >= oldFirst && col + dCol < newFirst;
+    }
+
     /** the old cell's formula moved by (dRow, dCol) like an Excel copy/paste; null when it must go in as a value */
     private String shiftedFormula(Cell oc, int dRow, int dCol) {
         try {
@@ -457,13 +511,19 @@ public class ExcelCarryOver {
                 if (p instanceof RefPtgBase) {
                     RefPtgBase r = (RefPtgBase) p;
                     if (r.isRowRelative()) r.setRow(r.getRow() + dRow);
-                    if (r.isColRelative()) r.setColumn(r.getColumn() + dCol);
+                    if (r.isColRelative()) {
+                        if (leavesPeriods(r.getColumn(), dCol)) return null;
+                        r.setColumn(r.getColumn() + dCol);
+                    }
                     if (r.getRow() < 0 || r.getColumn() < 0) return null;
                 } else if (p instanceof AreaPtgBase) {
                     AreaPtgBase a = (AreaPtgBase) p;
                     if (a.isFirstRowRelative()) a.setFirstRow(a.getFirstRow() + dRow);
                     if (a.isLastRowRelative()) a.setLastRow(a.getLastRow() + dRow);
-                    if (a.isFirstColRelative()) a.setFirstColumn(a.getFirstColumn() + dCol);
+                    if (a.isFirstColRelative()) {
+                        if (leavesPeriods(a.getFirstColumn(), dCol)) return null;
+                        a.setFirstColumn(a.getFirstColumn() + dCol);
+                    }
                     if (a.isLastColRelative()) a.setLastColumn(a.getLastColumn() + dCol);
                     if (a.getFirstRow() < 0 || a.getFirstColumn() < 0) return null;
                 }
