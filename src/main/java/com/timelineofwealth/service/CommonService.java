@@ -1100,6 +1100,7 @@ public class CommonService {
                         chartSeriesData.setLabel(label.trim());
                         chartSeriesData.setValues(seriesValues);
                         chartSeriesData.setChartType(sectionProps.getOrDefault("series_chart_type", chartType));
+                        ownNames(chartSeriesData, sheet, rowNo - 1, evaluator);
                         series.add(chartSeriesData);
                     }
                 }
@@ -1110,6 +1111,7 @@ public class CommonService {
                     defaultSeries.setLabel((fieldName == null || fieldName.trim().isEmpty()) ? title : fieldName.trim());
                     defaultSeries.setValues(values);
                     defaultSeries.setChartType(chartType);
+                    ownNames(defaultSeries, sheet, paramRow - 1, evaluator);
                     series.add(defaultSeries);
                 }
 
@@ -1211,6 +1213,7 @@ public class CommonService {
                 s.setLabel(rowLabels.get(j));
                 s.setValues(v);
                 s.setChartType(seriesType);
+                ownNames(s, sheet, rows.get(j), ev);
                 series.add(s);
             }
         } else {
@@ -1237,6 +1240,8 @@ public class CommonService {
             s.setLabel(p.getOrDefault("series_label", label.isEmpty() ? title : label));
             s.setValues(v);
             s.setChartType(chartType);
+            for (int j = start; transform.isEmpty() && j < rowLabels.size(); j++)
+                if (rowLabels.get(j).equals(label)) { ownNames(s, sheet, rows.get(j), ev); break; }
             series.add(s);
         }
         if (series.isEmpty()) return null;
@@ -1261,6 +1266,21 @@ public class CommonService {
         chartData.setShowLegend(showLegend);
         if (notes != null && notes.stream().anyMatch(Objects::nonNull)) chartData.setNotes(new ArrayList<>(notes.subList(first, n)));
         return chartData;
+    }
+
+    /** the company's own name (column F) and the scope note (column G) of a row, when typed */
+    private void ownNames(ChartSeriesData s, Sheet sheet, int row, FormulaEvaluator ev) {
+        String[] v = new String[2];
+        for (int k = 0; k < 2; k++) {
+            Cell c = cellAt(sheet, row, 5 + k);
+            if (c == null || c.getCellType() == Cell.CELL_TYPE_BLANK) continue;
+            CellValue cv = null;
+            try { cv = ev.evaluate(c); } catch (RuntimeException e) { logger.warn("{} {}: {}", sheet.getSheetName(), c.getAddress(), e.getMessage()); }
+            // text only: a link to an empty cell gives 0
+            if (cv != null && cv.getCellType() == Cell.CELL_TYPE_STRING && !cv.getStringValue().trim().isEmpty()) v[k] = cv.getStringValue().trim();
+        }
+        s.setOwnName(v[0]);
+        s.setScopeNote(v[1]);
     }
 
     private static final String MARKET_CAP = "Market Cap";

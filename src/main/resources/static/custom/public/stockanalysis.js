@@ -806,6 +806,11 @@
         list.forEach(function (c, i) {
             var series = (c.series && c.series.length) ? c.series
                 : [{ label: c.fieldName || wbTitle(c.title), values: c.values, chartType: c.chartType || 'line' }];
+            // the company's own name (workbook column F) with the generic name used on the compare page
+            series = series.map(function (s) {
+                return s.ownName && s.ownName !== s.label ? Object.assign({}, s, { label: s.ownName + ' [' + s.label + ']' }) : s;
+            });
+            var scope = series.filter(function (s) { return s.scopeNote; }).map(function (s) { return s.label + ': ' + s.scopeNote; });
             var n = Math.max.apply(null, series.map(function (s) { return (s.values || []).length; }).concat([(c.labels || []).length]));
             var labels = (c.labels || []).slice(-n);
             while (labels.length < n) labels.unshift('');
@@ -838,7 +843,8 @@
                 for (var k = (s.values || []).length - 1; k >= 0; k--) if (s.values[k] != null && isFinite(s.values[k])) { v = s.values[k]; break; }
                 return (series.length > 1 ? '<span style="color:' + palette[j % palette.length] + '">●</span> ' + esc(s.label) + ' ' : 'Latest ') +
                     '<b>' + wbFmt(v, isPct) + '</b>';
-            }).join(' &nbsp; ') + (labels.length ? ' <span class="tw-muted">· ' + esc(labels[labels.length - 1]) + '</span>' : '');
+            }).join(' &nbsp; ') + (labels.length ? ' <span class="tw-muted">· ' + esc(labels[labels.length - 1]) + '</span>' : '') +
+                (scope.length ? '<br><span class="tw-muted">' + esc(scope.join(' · ')) + '</span>' : '');
 
             chart('sa-wb-' + i).setOption({
                 animationDuration: 300, textStyle: { fontFamily: P.font }, color: palette,

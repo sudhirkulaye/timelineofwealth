@@ -10,7 +10,8 @@ import java.io.File;
  *
  *   C:\MyDocuments\03Business\11Property\        (override with -Dtow.property.root=... or env TOW_PROPERTY_ROOT)
  *     website\        watchlists.properties, ChartForSheet&Row.property, TickerChartCombination.property
- *     quarterexcels\  update_quarterly_excels.properties (FilesToBeUpdated window), copy_config.properties
+ *     quarterexcels\  update_quarterly_excels.properties (FilesToBeUpdated window), copy_config.properties,
+ *                     row_aliases.properties (optional: old row name -> standard row name, see ExcelCarryOver)
  *     reportpdfs\     daily_report_splitter.properties (AMBIT / Kotak daily PDF split), mosl_morning_india.properties,
  *                     reportconfig.properties and ReportDataExtractConfig2.0.xlsx (AnalystRecoExtractor)
  *     dailydata\      downloadconfig.property (daily EOD downloads)
@@ -39,6 +40,9 @@ public final class ConfigFiles {
     // ---------------- quarterly result Excels
     public static String updateQuarterlyExcels() { return file("quarterexcels", "update_quarterly_excels.properties"); }
     public static String copyConfig()            { return file("quarterexcels", "copy_config.properties"); }
+
+    /** optional: a missing file just means there are no renamed rows */
+    public static String rowAliases()            { return root() + File.separator + "quarterexcels" + File.separator + "row_aliases.properties"; }
 
     // ---------------- broker report PDFs
     public static String dailyReportSplitter()   { return file("reportpdfs", "daily_report_splitter.properties"); }

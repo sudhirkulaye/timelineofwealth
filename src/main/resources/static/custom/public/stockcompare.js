@@ -143,8 +143,12 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
     // === Render All Comparison Charts (themed ECharts via /custom/twcharts.js) ===
     // A workbook chart holds one series (values) or several (series[], e.g. segments). With one stock every series
     // is drawn; with several stocks one series is compared at a time, picked from the list of series names.
+    // The series name is the generic name shared by peers; own / note are the company's own name and scope note
+    // (workbook columns F, G). Several company lines under one generic name are added up (not growth or % rows).
     function chartSeries(c) {
-        if (c.series && c.series.length) return c.series.map(function (s) { return { name: s.label, values: s.values || [] }; });
+        if (c.series && c.series.length) return c.series.map(function (s) {
+            return { name: s.label, values: s.values || [], own: s.ownName, note: s.scopeNote };
+        });
         return [{ name: c.fieldName || c.title, values: c.values || [] }];
     }
     function isPct(c, list) {
@@ -161,6 +165,17 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
         var map = {}, off = (c.labels || []).length - s.values.length;
         s.values.forEach(function (v, k) { var l = c.labels[off + k]; if (l != null) map[l] = v; });
         return labels.map(function (l) { return map[l] != null && isFinite(map[l]) ? map[l] : null; });
+    }
+    /** total per period; blank while a line that has already started is not reported */
+    function addUp(arrays) {
+        return arrays[0].map(function (_, i) {
+            var sum = null, gap = false;
+            arrays.forEach(function (a) {
+                if (a[i] != null) sum = (sum || 0) + a[i];
+                else if (a.slice(0, i).some(function (v) { return v != null; })) gap = true;
+            });
+            return gap ? null : sum;
+        });
     }
     function lastOf(a) { for (var i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; }
     function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -184,6 +199,7 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
             perStock.forEach(function (x) { (x.c.labels || []).forEach(function (l) { labelSet[l] = 1; }); });
             var labels = Object.keys(labelSet).sort();
             if (!labels.length) return;
+            var many = perStock.some(function (x) { return chartSeries(x.c).length > 1; });
             var names = [];
             perStock.forEach(function (x) { chartSeries(x.c).forEach(function (s) { if (names.indexOf(s.name) < 0) names.push(s.name); }); });
 
@@ -194,19 +210,38 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
                 '<h2>' + escHtml(title) + '</h2>' +
                 (!single && names.length > 1 ? '<select class="form-control" style="width:auto;max-width:220px;height:30px;padding:2px 8px;font-size:12.5px">' +
                     names.map(function (n) { return '<option>' + escHtml(n) + '</option>'; }).join('') + '</select>' : '') +
-                '</div><div class="tw-latest"></div><div class="tw-cmp-chart"></div>';
+                '</div><div class="tw-latest"></div><div class="tw-cmp-chart"></div>' +
+                '<p class="tw-muted tw-small tw-cmp-names"></p>';
             container.appendChild(card);
 
             var draw = function (pick) {
-                var series = [], latest = [];
+                var series = [], latest = [], own = [];
                 perStock.forEach(function (x) {
                     var idx = stocks.indexOf(x.st);
                     var list = chartSeries(x.c);
-                    if (!single && list.length > 1) list = list.filter(function (s) { return s.name === pick; });
-                    list.forEach(function (s, k) {
-                        var bar = single && x.c.chartType === 'bar';
+                    if (!single && many) list = list.filter(function (s) { return s.name === pick; });
+                    if (!single && !list.length) { own.push(x.st.ticker + ': no such line'); return; }
+                    if (!single) {
+                        var said = list.filter(function (s) { return s.own || s.note; }).map(function (s) {
+                            return (s.own || s.name) + (s.note ? ' (' + s.note + ')' : '');
+                        });
+                        if (list.length > 1 && /%|growth|contribution/i.test(first.title)) {      // growth rates and shares cannot be added
+                            own.push(x.st.ticker + ': ' + list.map(function (s) { return s.own || s.name; }).join(', ') + ', not combined');
+                            return;
+                        }
+                        if (said.length) own.push(x.st.ticker + ': ' + said.join(' + '));
+                        var approx = list.some(function (s) { return /^approx/i.test(s.note || ''); });
                         series.push({
-                            name: single ? s.name : x.st.ticker, data: aligned(x.c, s, labels), color: single ? k : idx,
+                            name: x.st.ticker + (approx ? ' (approx)' : ''), color: idx, type: 'line',
+                            data: addUp(list.map(function (s) { return aligned(x.c, s, labels); }))
+                        });
+                        return;
+                    }
+                    list.forEach(function (s, k) {
+                        if (s.note) own.push((s.own || s.name) + ': ' + s.note);
+                        var bar = x.c.chartType === 'bar';
+                        series.push({
+                            name: s.own && s.own !== s.name ? s.own + ' [' + s.name + ']' : s.name, data: aligned(x.c, s, labels), color: k,
                             type: bar ? 'bar' : 'line', stack: bar && x.c.stacked ? 'a' : undefined
                         });
                     });
@@ -220,6 +255,7 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
                 });
                 card.querySelector('.tw-latest').innerHTML = latest.length
                     ? 'Latest (' + escHtml(periodLabel(labels[labels.length - 1])) + '): ' + latest.join(' &#183; ') : 'No values';
+                card.querySelector('.tw-cmp-names').textContent = own.join(' \u00b7 ');
                 TwChart.line(card.querySelector('.tw-cmp-chart'), {
                     labels: labels.map(periodLabel), series: series, yFmt: fmt,
                     zero: series.some(function (s) { return s.type === 'bar'; }), measure: 'value', height: 280

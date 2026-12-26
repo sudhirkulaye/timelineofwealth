@@ -18,6 +18,11 @@ public class UpdateQuarterlyExcels {
 
     private final String BASE_PATH = "C:\\MyDocuments\\03Business\\05ResearchAndAnalysis\\StockInvestments\\QuarterResultsScreenerExcels";
 
+    /** custom document property set in a merged workbook */
+    private static final String MERGED = "CarriedOverFrom";
+    /** subfolder of the quarter folder with the downloads as they were before the merge */
+    private static final String BACKUP = "Backup";
+
     public static void main(String[] args) throws IOException, EncryptedDocumentException {
         UpdateQuarterlyExcels updateQuarterlyExcels = new UpdateQuarterlyExcels();
         Properties prop = new Properties();
@@ -41,6 +46,7 @@ public class UpdateQuarterlyExcels {
         }
 
         List<File> filesToProcess = getRecentlyModifiedFiles(latestDir, days, minutes);
+        Map<String, String> aliases = ExcelCarryOver.readAliases(new File(ConfigFiles.rowAliases()));
 
         for (File newFile : filesToProcess) {
             String newFileName = newFile.getName();
@@ -55,7 +61,7 @@ public class UpdateQuarterlyExcels {
                 continue;
             }
 
-            carryOver(oldFile, newFile, ticker);
+            carryOver(oldFile, newFile, ticker, aliases);
         }
 
         CreateFolderStructureForIndustry.updateMCapAndPrice(latestFolder);
@@ -136,10 +142,32 @@ public class UpdateQuarterlyExcels {
      * ExcelCarryOver; Analysts&Consensus is dropped. Data Sheet B1 is set to the ticker. A download whose Data Sheet
      * does not match last quarter's (another company saved under this ticker, the other consolidated / standalone view,
      * or a view Screener stopped updating) is skipped, so it can be downloaded again.
+     * A workbook that was merged before is skipped too, so numbers typed or corrected in it stay. To merge again,
+     * put the download back from the Backup subfolder, where every download is copied before it is changed.
      */
-    private static void carryOver(File oldFile, File newFile, String ticker) {
-        try (FileInputStream oi = new FileInputStream(oldFile); FileInputStream ni = new FileInputStream(newFile);
-             XSSFWorkbook oldWb = new XSSFWorkbook(oi); XSSFWorkbook newWb = new XSSFWorkbook(ni)) {
+    static void carryOver(File oldFile, File newFile, String ticker, Map<String, String> aliases) {
+        try (FileInputStream ni = new FileInputStream(newFile); XSSFWorkbook newWb = new XSSFWorkbook(ni)) {
+            if (isMerged(newWb, ticker)) {
+                System.out.println(newFile.getName() + ": already merged, left as it is");
+                return;
+            }
+            merge(oldFile, newFile, newWb, ticker, aliases);
+        } catch (Exception e) {
+            System.err.println("Carry-over failed for " + newFile.getName() + ": " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    /** marked by an earlier run; workbooks merged before the mark existed have the ticker in Data Sheet B1 */
+    private static boolean isMerged(XSSFWorkbook wb, String ticker) {
+        if (wb.getProperties().getCustomProperties().contains(MERGED)) return true;
+        XSSFSheet ds = wb.getSheet("Data Sheet");
+        Cell c = ds == null || ds.getRow(0) == null ? null : ds.getRow(0).getCell(1);
+        return c != null && c.getCellTypeEnum() == CellType.STRING && c.getStringCellValue().trim().equals(ticker);
+    }
+
+    private static void merge(File oldFile, File newFile, XSSFWorkbook newWb, String ticker, Map<String, String> aliases) throws Exception {
+        try (FileInputStream oi = new FileInputStream(oldFile); XSSFWorkbook oldWb = new XSSFWorkbook(oi)) {
             if (newWb.getSheet("HistoricalData") == null) {
                 System.out.println(newFile.getName() + ": no HistoricalData sheet - download it with the customised "
                         + "template (Screener > Excel > upload template), skipped");
@@ -157,12 +185,23 @@ public class UpdateQuarterlyExcels {
                 Cell c = r.getCell(1) != null ? r.getCell(1) : r.createCell(1);
                 c.setCellValue(ticker);                       // same ticker in both, so block titles match
             }
-            String summary = new ExcelCarryOver(oldWb, newWb).run();
+            ExcelCarryOver carry = new ExcelCarryOver(oldWb, newWb, aliases);
+            String summary = carry.run();
+            newWb.getProperties().getCustomProperties().addProperty(MERGED, oldFile.getName());
+            File backup = backup(newFile);
             try (FileOutputStream out = new FileOutputStream(newFile)) { newWb.write(out); }
-            System.out.println(newFile.getName() + " <- " + oldFile.getName() + ": " + summary);
-        } catch (Exception e) {
-            System.err.println("Carry-over failed for " + newFile.getName() + ": " + e.getMessage());
-            e.printStackTrace();
+            System.out.println(newFile.getName() + " <- " + oldFile.getName() + ": " + summary + "download kept as "
+                    + BACKUP + File.separator + backup.getName());
+            for (String w : carry.warnings) System.out.println("    " + w);
         }
+    }
+
+    private static File backup(File file) throws IOException {
+        File dir = new File(file.getParentFile(), BACKUP);
+        Files.createDirectories(dir.toPath());
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
+        File copy = new File(dir, file.getName().replace(".xlsx", "_download_" + stamp + ".xlsx"));
+        Files.copy(file.toPath(), copy.toPath());
+        return copy;
     }
 }

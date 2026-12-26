@@ -18,6 +18,13 @@ import java.util.regex.Pattern;
  *
  *  - Rows are matched by block (title text in column B) and row label (column C, D or E); a row whose label
  *    was customised (e.g. segment names typed over "Segment1") is matched by its position inside the block.
+ *  - A row renamed in the template is matched through the alias list (row_aliases.properties: standard name = old
+ *    name | old name; capitals do not matter); the template's name is kept then
+ *    and the old name goes to column F.
+ *  - Column F holds the company's own name of a row (column C / D: the generic name, the same for all peers). It is
+ *    carried like any typed text, and columns E and F stay as wide as they were made.
+ *  - Rows with typed numbers that find no place in the new workbook, or land by position on a history row with
+ *    another real name, are listed in {@link #warnings}: nothing is dropped silently.
  *  - Inside a block, columns under a period header (a row with FY26 / FY27Q2 labels) are matched by label,
  *    so a new quarter or a new financial year shifts the data automatically; other columns map one-to-one.
  *  - Typed values (numbers, text, dates) are copied with their formatting, so manual inputs (segments, other
@@ -51,7 +58,19 @@ public class ExcelCarryOver {
     private static final Set<String> KEEP_TYPED = new HashSet<>(Arrays.asList(
             "Share Price", "Result Date", "EPS (Diluted)", "Market Cap"));
 
+    /** template names that are meant to be typed over */
+    private static final Pattern PLACEHOLDER = Pattern.compile("^(Segment|Geography|Subsidiary) ?\\d+$");
+
+    /** column F: the company's own name of the row */
+    private static final int OWN_NAME = 5;
+
     private final XSSFWorkbook oldWb, newWb;
+    /** normalised old row name -> standard row name */
+    private final Map<String, String> aliases;
+    /** old rows matched by alias: the template's label stays */
+    private final Set<Integer> renamed = new HashSet<>();
+    /** typed data that needs a look after the merge */
+    public final List<String> warnings = new ArrayList<>();
     private final FormulaEvaluator oldEv, newEv;
     private final Map<Short, XSSFCellStyle> styleCache = new HashMap<>();
     private final DataFormatter fmt = new DataFormatter();
@@ -65,11 +84,44 @@ public class ExcelCarryOver {
     private final Set<Cell> typedFromOld = new HashSet<>();
 
     public ExcelCarryOver(XSSFWorkbook oldWb, XSSFWorkbook newWb) {
+        this(oldWb, newWb, Collections.emptyMap());
+    }
+
+    /** aliases: see {@link #readAliases} */
+    public ExcelCarryOver(XSSFWorkbook oldWb, XSSFWorkbook newWb, Map<String, String> aliases) {
         this.oldWb = oldWb;
         this.newWb = newWb;
+        this.aliases = aliases;
         this.oldEv = oldWb.getCreationHelper().createFormulaEvaluator();
         this.newEv = newWb.getCreationHelper().createFormulaEvaluator();
     }
+
+    /**
+     * Alias list, one standard name per line: {@code BFSI = Financial services | BFS}; # starts a comment.
+     * Returns normalised old name -> standard name; empty when the file does not exist.
+     */
+    public static Map<String, String> readAliases(java.io.File file) throws java.io.IOException {
+        Map<String, String> out = new HashMap<>();
+        if (!file.isFile()) return out;
+        for (String line : java.nio.file.Files.readAllLines(file.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+            line = line.trim();
+            int eq = line.indexOf('=');
+            if (line.isEmpty() || line.startsWith("#") || eq < 1) continue;
+            String standard = line.substring(0, eq).trim();
+            for (String old : line.substring(eq + 1).split("\\|")) {
+                if (norm(old).isEmpty()) continue;
+                String before = out.put(norm(old), standard);
+                if (before != null && !before.equals(standard))
+                    throw new java.io.IOException(file.getName() + ": '" + old.trim() + "' is listed under both '" + before + "' and '" + standard + "'");
+            }
+        }
+        return out;
+    }
+
+    private static String norm(String s) { return s.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT); }
+
+    /** the row name used to compare renamed rows */
+    private String canon(String label) { return norm(aliases.getOrDefault(norm(label), label)); }
 
     /** carries every sheet over and drops the unused ones; returns a one-line summary */
     public String run() {
@@ -176,6 +228,24 @@ public class ExcelCarryOver {
             Integer t = n.byKey.get(key + "#" + k);
             if (t != null && used.add(t)) map.put(r, t);
         }
+        // renamed rows: n-th row of the block with the same standard name
+        renamed.clear();
+        Map<String, Integer> byCanon = new HashMap<>();
+        seen.clear();
+        for (int r = 0; r <= n.last; r++) {
+            if (n.label.get(r).isEmpty()) continue;
+            String key = n.block.get(r) + "|" + canon(n.label.get(r));
+            byCanon.put(key + "#" + seen.merge(key, 1, Integer::sum), r);
+        }
+        seen.clear();
+        for (int r = 0; r <= o.last; r++) {
+            if (o.label.get(r).isEmpty()) continue;
+            String key = o.block.get(r) + "|" + canon(o.label.get(r));
+            Integer t = byCanon.get(key + "#" + seen.merge(key, 1, Integer::sum));
+            if (map.containsKey(r) || t == null || !aliases.containsKey(norm(o.label.get(r))) || !used.add(t)) continue;
+            map.put(r, t);
+            renamed.add(r);
+        }
         for (int r = 0; r <= o.last; r++) {
             if (map.containsKey(r)) continue;
             Integer t = n.byOffset.get(o.block.get(r) + "@" + o.offset.get(r));
@@ -204,6 +274,9 @@ public class ExcelCarryOver {
         unshareFormulas(ns);
         Layout lo = layout(os, oldEv), ln = layout(ns, newEv);
         Map<Integer, Integer> rows = rowMap(lo, ln);
+        checkRows(os, lo, ln, rows);
+        for (int c = 4; c <= OWN_NAME; c++)                     // room for the generic name next to the company's name
+            if (os.getColumnWidth(c) > ns.getColumnWidth(c)) ns.setColumnWidth(c, os.getColumnWidth(c));
         Set<String> noCost = costGuard(ns, ln);
         for (Map.Entry<Integer, Integer> e : rows.entrySet()) {
             Row or = os.getRow(e.getKey());
@@ -221,6 +294,7 @@ public class ExcelCarryOver {
             for (Cell oc : or) {
                 int c = oc.getColumnIndex();
                 int nc = c;
+                if (c >= 2 && c <= 4 && renamed.contains(e.getKey())) continue;   // keep the template's row name
                 String period = colLabel.get(c);
                 if (period != null) {                         // a period column: follow the label
                     Integer m = np == null ? null : np.get(period);
@@ -238,6 +312,30 @@ public class ExcelCarryOver {
                         && !(keepTyped(lo.label.get(e.getKey())) && !isZero(oc));
                 copy(oc, nc_, templateWins);
             }
+            if (renamed.contains(e.getKey())) {                 // the old name is what the company calls it
+                Cell own = target.getCell(OWN_NAME, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+                if (own.getCellType() == Cell.CELL_TYPE_BLANK) own.setCellValue(lo.label.get(e.getKey()));
+            }
+        }
+    }
+
+    /** warns about rows with typed numbers that have no place in the new sheet, or sit on a row with another name */
+    private void checkRows(XSSFSheet os, Layout lo, Layout ln, Map<Integer, Integer> rows) {
+        for (int r = 0; r <= lo.last; r++) {
+            Row row = os.getRow(r);
+            if (row == null) continue;
+            int typed = 0;
+            for (Cell c : row)
+                if (c.getColumnIndex() >= 5 && c.getCellType() == Cell.CELL_TYPE_NUMERIC && c.getNumericCellValue() != 0) typed++;
+            if (typed == 0) continue;
+            String was = os.getSheetName() + " row " + (r + 1) + " '" + lo.label.get(r) + "' (" + lo.block.get(r) + ", " + typed + " typed numbers)";
+            Integer t = rows.get(r);
+            if (t == null) { warnings.add("NOT CARRIED: " + was + " has no place in the new workbook"); continue; }
+            if (!os.getSheetName().equals("HistoricalData") && !os.getSheetName().equals("ModelBFSI")) continue;   // cost names are typed over
+            String a = lo.label.get(r), b = ln.label.get(t);
+            if (a.isEmpty() || b.isEmpty() || canon(a).equals(canon(b)) || PLACEHOLDER.matcher(b).matches()
+                    || (a.startsWith("Total Volume") && b.startsWith("Total Volume"))) continue;
+            warnings.add("CHECK: " + was + " was put on row " + (t + 1) + ", named '" + b + "' in the template");
         }
     }
 
