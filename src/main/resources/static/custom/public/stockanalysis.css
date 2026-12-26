@@ -102,6 +102,14 @@ table.sa-tbl tbody.self td { background: color-mix(in srgb, var(--accent) 7%, tr
 table.sa-tbl tr.avg td { color: var(--ink); font-weight: 600; background: var(--chip); }
 table.sa-tbl td.stock a { font-weight: 600; color: var(--accent); }
 table.sa-tbl td.stock .t { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+table.sa-st td, table.sa-st th { padding: 4px 8px; }
+table.sa-st th.l, table.sa-st td.l { position: sticky; left: 0; background: var(--surface); white-space: normal; min-width: 190px; z-index: 1; }
+@media (max-width: 760px) { table.sa-st th.l, table.sa-st td.l { min-width: 130px; } }
+table.sa-st tr.head td { color: var(--muted); font-size: 11.5px; font-weight: 600; padding-top: 12px; }
+table.sa-st tr.tot td { color: var(--ink); font-weight: 600; }
+table.sa-st tr.l1 td.l { padding-left: 18px; }
+table.sa-st tr.l2 td.l { padding-left: 34px; }
+table.sa-st tr.l2 td, table.sa-st tr.pc td { color: var(--muted); }
 .sa-bchip { display: inline-block; line-height: 16px; min-width: 24px; text-align: center; font-size: 10.5px; font-weight: 700; padding: 1px 5px; border-radius: 5px; color: #fff; }
 .sa-peer-grp { font-size: 13px; font-weight: 600; color: var(--ink); margin: 12px 0 4px; }
 table.sa-tbl:not(.all) tr.sa-old { display: none; }

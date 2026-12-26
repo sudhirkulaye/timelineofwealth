@@ -1146,7 +1146,8 @@ public class CommonService {
      *                                                    sub-header, up to the next column-C row (the subtotal
      *                                                    row repeating the header label and empty rows skipped)
      *   series_label  = optional legend name for a row_label series
-     *   transform     = optional ttm / ttm_growth / ttm_weighted / noplat / ttm_noplat (see transformed())
+     *   transform     = optional ttm / ttm_growth / ttm_weighted / noplat / ttm_noplat (see transformed()), or an
+     *                   annual ratio worked out from the statement lines, e.g. total_debt, roce (see AnnualMetrics)
      * Columns are the block's period labels (FY26 / FY27Q2, header "FIN Years" / "Quarters" in column C) whose
      * period has ended. A title without a unit in brackets gets the one typed in column H of the heading or row,
      * so one general chart ("Capacity") serves stocks with different units; trailing periods with no value yet are dropped. Returns null when nothing is found.
@@ -1240,7 +1241,8 @@ public class CommonService {
                 return null;
             };
             String transform = p.getOrDefault("transform", "").trim();
-            List<Double> v = transformed(transform, label, p, row);
+            List<Double> v = AnnualMetrics.NAMES.contains(transform) ? new AnnualMetrics(sheet, ev).values(transform, labels)
+                    : transformed(transform, label, p, row);
             if (v != null && MARKET_CAP.equals(label) && transform.isEmpty() && closes != null) {
                 notes = new ArrayList<>(Collections.nCopies(v.size(), (String) null));
                 v = marketCap(v, labels, cols, row, closes.get(), notes);
@@ -1372,9 +1374,10 @@ public class CommonService {
      *   ttm_growth   ttm vs ttm 4 quarters earlier (fraction)
      *   ttm_weighted margin over the last 4 quarters: sum(row_label x weight_label) / sum(weight_label)
      *                (weight_label defaults to Revenue), e.g. TTM OPM from the quarterly margin row
-     *   noplat       Revenue x (Ex-Other Inc.) EBIT Margin% x (1 - Tax Rate%)   (row_label not used)
+     *   noplat       Revenue x (Ex-Other Inc.) EBIT Margin% x (1 - Tax Rate%)   (row_label not used; a tax rate
+     *                below 0 or above 60%, from a very small or negative profit, counts as 25%)
      *   ttm_noplat   ttm of noplat
-     * A quarter whose own value is missing or 0 (not reported yet) gets no TTM value.
+     * A quarter gets no TTM value when any of its four quarters is missing or 0 (not reported yet, or before the history starts).
      */
     private static List<Double> transformed(String t, String label, Map<String, String> p,
                                             java.util.function.Function<String, List<Double>> row) {
@@ -1386,7 +1389,7 @@ public class CommonService {
             base = new ArrayList<>();
             for (int k = 0; k < rev.size(); k++) {
                 Double r = rev.get(k), mm = m.get(k), tx = tax.get(k);
-                base.add(r == null || r == 0 || mm == null ? null : r * mm * (1 - (tx == null ? 0 : tx)));
+                base.add(r == null || r == 0 || mm == null ? null : r * mm * (1 - (tx == null ? 0 : tx < 0 || tx > 0.6 ? 0.25 : tx)));
             }
             if (t.equals("noplat")) return base;
             return ttm(base);
@@ -1430,7 +1433,7 @@ public class CommonService {
             Double sum = null;
             if (k >= 3 && v.get(k) != null && v.get(k) != 0) {
                 sum = 0.0;
-                for (int j = k - 3; j <= k && sum != null; j++) sum = v.get(j) == null ? null : sum + v.get(j);
+                for (int j = k - 3; j <= k && sum != null; j++) sum = v.get(j) == null || v.get(j) == 0 ? null : sum + v.get(j);
             }
             out.add(sum);
         }

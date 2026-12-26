@@ -43,7 +43,7 @@ public class StockFinancialsService {
 
     /**
      * {source: "excel"|"none", file, annual: {d, label, sales, ebitda, ebitdaMargin, np, patMargin, eps, resultDate, shares},
-     *  quarterly: {same keys}, bfsi?: [...], bfsiHasNii?: true|false}
+     *  quarterly: {same keys}, statements: [...] (see readStatements), bfsi?: [...], bfsiHasNii?: true|false}
      * d = period end (yyyy-MM-dd), label = FY26 / FY27Q1; values in Rs crore, margins as fractions, EPS in Rs.
      * eps is the workbook's "EPS (Diluted)", or null where it is 0 or differs from Net Income / Wt. Avg. Shares
      * by more than 25% (the template's annual EPS row divides the wrong Data Sheet row in some workbooks).
@@ -78,6 +78,7 @@ public class StockFinancialsService {
             if (hd == null) logger.warn("{} has no {} sheet", file.getName(), SHEET);
             out.put("annual", readIncomeBlock(hd, ANNUAL_BLOCK, ev));
             out.put("quarterly", readIncomeBlock(hd, QUARTER_BLOCK, ev));
+            out.put("statements", readStatements(hd, ev));
             List<Map<String, Object>> bfsi = readBfsi(wb.getSheet("ModelBFSI"), ev);
             if (bfsi != null) {
                 out.put("bfsi", bfsi);
@@ -155,6 +156,148 @@ public class StockFinancialsService {
             s.get("shares").add(v.get("shares"));                         // Wt. Avg. Shares, crore (split / bonus adjusted)
         }
         return s;
+    }
+
+    // ---------- full statements: income statement, balance sheet, cash flow ----------
+    /** key, block title in column B, last row wanted (null = whole block) */
+    private static final String[][] STATEMENTS = {
+            {"income", "A", ANNUAL_BLOCK, "EPS (Diluted)"}, {"income", "Q", QUARTER_BLOCK, "EPS (Diluted)"},
+            {"balance", "A", "Annual Balance Sheet (Assets)", null}, {"balance", "A", "Annual Balance Sheet (Liabilities", "Total Liabilities and Equity"},
+            {"cash", "A", "Annual Cash Flow", "Exchange difference on translation"}};
+    /** a year with at least this many typed amounts was filled from the annual report; the others are Screener's summary */
+    private static final int TYPED_ROWS = 5;
+
+    /**
+     * The statements as typed or linked in HistoricalData, actual periods only:
+     * [{statement: "income"|"balance"|"cash", period: "A"|"Q", labels: ["FY25", ...], detailed: [true, ...],
+     *   rows: [{label, level: 0..2, values: [...]}, ...]}].
+     * level = the column holding the label (C, D, E). Rows without any amount are dropped, headings with nothing below
+     * them too. detailed marks the years whose lines were typed from the annual report.
+     */
+    private static List<Map<String, Object>> readStatements(Sheet sheet, FormulaEvaluator ev) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String[] st : STATEMENTS) {
+            Block b = sheet == null ? null : Block.find(sheet, st[2], ev);
+            if (b == null) continue;
+            List<Map<String, Object>> rows = new ArrayList<>();
+            Set<Integer> used = new TreeSet<>();
+            int[] typed = new int[b.labels.size()];
+            for (Block.Line line : b.lines) {
+                List<Double> values = new ArrayList<>();
+                boolean any = false;
+                for (int k = 0; k < b.cols.size(); k++) {
+                    Cell c = cell(sheet, line.row, b.cols.get(k));
+                    Double v = num(c, ev);
+                    if (v != null && (v.isNaN() || v.isInfinite())) v = null;
+                    values.add(v);
+                    if (v == null || v == 0) continue;
+                    any = true;
+                    used.add(k);
+                    if (c.getCellType() == Cell.CELL_TYPE_NUMERIC) typed[k]++;
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("label", line.label);
+                row.put("level", line.level);
+                row.put("values", any ? values : null);
+                rows.add(row);
+                if (line.label.equals(st[3])) break;
+            }
+            // a heading stays only when a row with amounts follows before the next heading
+            for (int i = rows.size() - 1; i >= 0; i--) {
+                if (rows.get(i).get("values") != null) continue;
+                int level = (Integer) rows.get(i).get("level");
+                boolean heading = level == 0 && i + 1 < rows.size() && (Integer) rows.get(i + 1).get("level") > 0;
+                if (!heading) rows.remove(i);
+            }
+            if (used.isEmpty()) continue;
+            int first = Collections.min(used), last = Collections.max(used) + 1;
+            List<Boolean> detailed = new ArrayList<>();
+            for (int k = first; k < last; k++) detailed.add(typed[k] >= TYPED_ROWS);
+            for (Map<String, Object> row : rows) {
+                @SuppressWarnings("unchecked") List<Double> v = (List<Double>) row.get("values");
+                if (v != null) row.put("values", new ArrayList<>(v.subList(first, last)));
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("statement", st[0]);
+            m.put("period", st[1]);
+            m.put("labels", new ArrayList<>(b.labels.subList(first, last)));
+            m.put("detailed", detailed);
+            m.put("rows", rows);
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** One block of HistoricalData: its actual periods and its labelled rows (label in column C, D or E). */
+    static final class Block {
+        static final class Line {
+            final int row, level;
+            final String label;
+            Line(int row, int level, String label) { this.row = row; this.level = level; this.label = label; }
+        }
+        final List<Integer> cols = new ArrayList<>();
+        final List<String> labels = new ArrayList<>();
+        final List<Line> lines = new ArrayList<>();
+        private final Sheet sheet;
+        private final FormulaEvaluator ev;
+
+        private Block(Sheet sheet, FormulaEvaluator ev) { this.sheet = sheet; this.ev = ev; }
+
+        /** the block whose title in column B starts with the given text, or null */
+        static Block find(Sheet sheet, String title, FormulaEvaluator ev) {
+            int last = sheet.getLastRowNum(), r0 = -1, hdr = -1;
+            for (int r = 0; r <= last && r0 < 0; r++) {
+                String t = text(cell(sheet, r, 1), ev);
+                if (t != null && t.trim().startsWith(title)) r0 = r;
+            }
+            if (r0 < 0) return null;
+            for (int r = r0; r <= Math.min(last, r0 + 6) && hdr < 0; r++) {
+                String t = text(cell(sheet, r, 2), ev);
+                if (t != null && (t.trim().startsWith("FIN Year") || t.trim().startsWith("Quarter"))) hdr = r;
+            }
+            if (hdr < 0) return null;
+            Block b = new Block(sheet, ev);
+            Date today = new Date();
+            Row hr = sheet.getRow(hdr);
+            for (int c = 3; c < hr.getLastCellNum(); c++) {
+                String l = text(hr.getCell(c), ev);
+                Date end = periodEnd(l);
+                if (end == null || end.after(today)) {
+                    if (!b.cols.isEmpty()) break;                         // projections follow the actual periods
+                    continue;
+                }
+                b.cols.add(c);
+                b.labels.add(l.trim());
+            }
+            for (int r = hdr + 1; r <= last; r++) {
+                String t = text(cell(sheet, r, 1), ev);
+                if (t != null && !t.trim().isEmpty()) break;
+                for (int c = 2; c <= 4; c++) {
+                    String l = text(cell(sheet, r, c), ev);
+                    if (l != null && !l.trim().isEmpty()) { b.lines.add(new Line(r, c - 2, l.trim())); break; }
+                }
+            }
+            return b.cols.isEmpty() ? null : b;
+        }
+
+        /** the first row with this label, in the given period; null when missing or blank */
+        Double get(String label, String period) {
+            int k = labels.indexOf(period);
+            if (k < 0) return null;
+            for (Line l : lines) if (l.label.equals(label)) return num(cell(sheet, l.row, cols.get(k)), ev);
+            return null;
+        }
+
+        /** all rows with this label added up, 0 when there is none */
+        double sum(String label, String period) {
+            int k = labels.indexOf(period);
+            double s = 0;
+            for (Line l : lines) {
+                Double v = k < 0 || !l.label.equals(label) ? null : num(cell(sheet, l.row, cols.get(k)), ev);
+                if (v != null) s += v;
+            }
+            return s;
+        }
     }
 
     /** Reported EPS, or null when it is missing / 0 or far from Net Income / Wt. Avg. Shares. */

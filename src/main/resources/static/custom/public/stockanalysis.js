@@ -87,7 +87,7 @@
     window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { charts[k].resize(); }); });
 
     // ---------- state ----------
-    var S = { ohlc: null, details: null, pnl: null, qtr: null, cons: null, range: '1Y', period: 'A', wbPeriod: 'Q',
+    var S = { ohlc: null, details: null, pnl: null, qtr: null, cons: null, range: '1Y', period: 'A', wbPeriod: 'Q', stKind: 'incomeA',
               sel: null, pending: null, drag: null, res: true, mcap: true };
 
     // =====================================================================
@@ -752,6 +752,56 @@
     }
 
     // =====================================================================
+    // Financial statements: income statement, balance sheet and cash flow of the workbook's HistoricalData sheet
+    // =====================================================================
+    // plain names for template lines; the "not split" ones hold whatever Screener does not break up
+    var ST_NAMES = {
+        'Revolver/Borrowings': 'Short-term borrowings', 'Senior Secured Term Debt': 'Long-term borrowings',
+        'Borrowings': 'Long-term borrowings and other liabilities', 'Other Non-Current Liabilities': 'Other liabilities, not split',
+        'Other Gain (FX or Lease Modification)': 'Other, not split', 'Revolver Issuance / (Repayment)': 'Borrowings, leases and other, not split',
+        'CAPEX (PP&E, right, intangible)': 'Capex', 'Free Cash Flow (Operating Cash Flow - Capex)': 'Free cash flow (operating cash flow less capex)',
+        'EBT': 'Profit before tax', 'Net Income': 'Net profit', 'Common Shares Issuance/ (Buy-Back)': 'Shares issued / (bought back)', 'Common Dividends': 'Dividends paid',
+        'Total Net PP&E': 'Fixed assets', 'Operating Profit Margin%': 'EBITDA margin', '(Ex-Other Inc.) Op. Profit Margin%': 'EBITDA margin excl. other income',
+        '(Ex-Other Inc.) EBIT Margin%': 'EBIT margin excl. other income', 'EBIT Margin%': 'EBIT margin', 'PAT Margin%': 'Net profit margin', 'Tax Rate%': 'Tax rate',
+        'Wt. Avg. Shares': 'Shares (crore)', 'EPS (Diluted)': 'EPS (₹)', 'Inventory': 'Inventories', 'Accounts Receivable': 'Trade receivables', 'Accounts Payable': 'Trade payables'
+    };
+    var ST_TOTAL = /^(total (assets|current|long term|liabilities|costs)|revenue$|ebitda$|ebit$|ebt$|net income$|(operating|investing|financing|free) cash flow|shareholder|change in the cash)/i;
+
+    function renderStatements() {
+        var card = $('sa-st-card'), all = (S.fin && S.fin.statements) || [], kind = S.stKind;
+        var parts = all.filter(function (s) { return s.statement + s.period === kind; });
+        card.hidden = !all.length || useBfsi();        // lenders have their own banking view
+        if (card.hidden) return;
+        if (!parts.length) { empty($('sa-st-body'), 'Not in the result workbook.'); $('sa-st-note').textContent = ''; return; }
+        // assets and liabilities can start in different years: show every year of either
+        var labels = [], detailed = {};
+        parts.forEach(function (s) { s.labels.forEach(function (l, i) { if (labels.indexOf(l) < 0) labels.push(l); if (s.detailed[i]) detailed[l] = true; }); });
+        labels.sort();
+        var income = kind.indexOf('income') === 0, anyDetail = !income && labels.some(function (l) { return detailed[l]; });
+        var body = parts.map(function (s, b) {
+            return s.rows.filter(function (r) { return !/^(total volume|total comprehensive income)/i.test(r.label); }).map(function (r) {
+                var pc = /%$/.test(r.label), top = r.level === 0;
+                var name = r.label === 'Other' && r.level === 1 && kind === 'balanceA' ? (b === 0 ? 'Other long-term assets' : 'Other current liabilities') : ST_NAMES[r.label] || r.label;
+                if (r.label === 'Net Income' && kind === 'cashA') name = 'Profit (starting line)';
+                if (!r.values) return '<tr class="head"><td class="l">' + esc(name) + '</td><td colspan="' + labels.length + '"></td></tr>';
+                var dp = r.label === 'Wt. Avg. Shares' ? 2 : (r.label === 'EPS (Diluted)' ? 1 : 0);
+                return '<tr class="l' + r.level + (pc ? ' pc' : '') + (ST_TOTAL.test(r.label) ? ' tot' : '') + '"><td class="l">' + esc(name) + '</td>' + labels.map(function (l) {
+                    var i = s.labels.indexOf(l), v = i < 0 ? null : r.values[i];
+                    return '<td>' + (v == null || Math.abs(v) < (pc ? 0.0005 : 0.05) ? '–' : pc ? (v * 100).toFixed(1) + '%' : num(v, dp || (Math.abs(v) < 10 ? 1 : 0))) + '</td>';
+                }).join('') + '</tr>';
+            }).join('');
+        }).join('');
+        $('sa-st-body').innerHTML = '<table class="sa-tbl sa-st"><thead><tr><th class="l">₹ Cr</th>' + labels.map(function (l) {
+            return '<th>' + esc(bfsiLabel(l)) + (detailed[l] && !income ? '*' : '') + '</th>';
+        }).join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
+        $('sa-st-body').scrollLeft = 1e6;              // latest period in view on narrow screens
+        $('sa-st-sub').textContent = kind === 'incomeQ' ? 'By quarter, as reported.' : 'By fiscal year (April to March).';
+        $('sa-st-note').textContent = 'Source: result workbook (' + S.fin.file + ').' + (income ? '' : anyDetail
+            ? ' * split as in the annual report; the other years show Screener.in summary lines, with the rest under “not split”.'
+            : ' Screener.in summary lines, with the rest under “not split”.');
+    }
+
+    // =====================================================================
     // Business details: extra charts configured per ticker for the result workbook
     // (ChartForSheet&Row.property / TickerChartCombination.property), delivered in getstockdetails.excelCharts
     // =====================================================================
@@ -1197,6 +1247,7 @@
     bindSeg('sa-cmp', 'data-c', 'cmp', onCompare);
     bindSeg('sa-period', 'data-p', 'period', renderFundamentals);
     bindSeg('sa-wb-period', 'data-p', 'wbPeriod', renderWorkbook);
+    bindSeg('sa-st-kind', 'data-s', 'stKind', renderStatements);
     $('sa-wb-all').addEventListener('change', renderWorkbook);
     $('sa-be-tables').addEventListener('click', function (e) {   // older reports of a broker: show / hide
         var b = e.target.closest('button.sa-more');
@@ -1393,5 +1444,5 @@
         $('sa-toggles').hidden = $('sa-res').hidden && $('sa-mcap').hidden;
         if (any) renderPrice();
     });
-    Promise.all([pDet, pCons, pFin, pOhlc]).then(function () { renderTiles(); renderFundamentals(); renderWorkbook(); renderConsensus(); });
+    Promise.all([pDet, pCons, pFin, pOhlc]).then(function () { renderTiles(); renderFundamentals(); renderStatements(); renderWorkbook(); renderConsensus(); });
 })();

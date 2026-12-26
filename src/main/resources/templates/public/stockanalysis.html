@@ -2,7 +2,7 @@
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:include="fragments/header :: common-header" />
 <body class="nav-md">
-<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261224)}" rel="stylesheet" />
+<link href="../../static/custom/public/stockanalysis.css" th:href="@{/custom/public/stockanalysis.css(v=20261226)}" rel="stylesheet" />
 <div class="container body">
     <div class="main_container">
         <div th:replace="fragments/publicsidebarmenu :: common-publicsidebarmenu" />
@@ -206,6 +206,23 @@
                     <p class="tw-muted tw-small" id="sa-fin-note" style="margin:8px 0 0"></p>
                 </section>
 
+                <!-- ===== income statement, balance sheet, cash flow from the result workbook ===== -->
+                <section class="tw-card" id="sa-st-card" hidden="hidden">
+                    <div class="sa-bar">
+                        <div>
+                            <h2>Financial statements</h2>
+                            <p class="tw-sub" style="margin:0" id="sa-st-sub">&#160;</p>
+                        </div>
+                        <div class="sa-controls">
+                            <div class="tw-seg" id="sa-st-kind" role="group" aria-label="Statement">
+                                <button data-s="incomeA" class="on">Income</button><button data-s="incomeQ">Quarterly income</button><button data-s="balanceA">Balance sheet</button><button data-s="cashA">Cash flow</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="sa-tbl-wrap" id="sa-st-body" style="margin-top:8px"></div>
+                    <p class="tw-muted tw-small" id="sa-st-note" style="margin:8px 0 0"></p>
+                </section>
+
                 <!-- ===== extra series from the result workbook (segments, geography, $ revenue, KPIs) ===== -->
                 <section class="tw-card" id="sa-wb-card" hidden="hidden">
                     <div class="sa-bar">
@@ -237,6 +254,6 @@
 <script src="../../static/custom/custom.min.js" th:src="@{/custom/custom.min.js}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
 <script src="../../static/custom/twcharts.js" th:src="@{/custom/twcharts.js(v=20261223b)}"></script>
-<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261226b)}"></script>
+<script src="../../static/custom/public/stockanalysis.js" th:src="@{/custom/public/stockanalysis.js(v=20261226c)}"></script>
 </body>
 </html>
