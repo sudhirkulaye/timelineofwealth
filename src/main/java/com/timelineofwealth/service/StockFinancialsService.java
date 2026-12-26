@@ -235,7 +235,12 @@ public class StockFinancialsService {
                 label = label.trim();
                 List<Double> vals = new ArrayList<>();
                 boolean any = false;
-                for (int c : cols) { Double v = num(cell(sheet, r, c), ev); vals.add(v); any |= v != null; }
+                for (int c : cols) {
+                    Double v = num(cell(sheet, r, c), ev);
+                    if (v != null && notReported(cell(sheet, r, c), v)) v = null;
+                    vals.add(v);
+                    any |= v != null;
+                }
                 if (!any) {   // a sub-header such as "Contribution" or "Growth"
                     if (label.equals("Contribution") || label.equals("Growth")) prefix = label + ": ";
                     continue;
@@ -369,6 +374,22 @@ public class StockFinancialsService {
             if (t == Cell.CELL_TYPE_STRING) return c.getStringCellValue();
         } catch (Exception ignored) { /* unreadable cell */ }
         return null;
+    }
+
+    private static final java.util.regex.Pattern RATIO = java.util.regex.Pattern.compile("IFERROR\\(.*[/].*,0\\)");
+
+    /**
+     * True when a growth or ratio formula only shows that its input is blank, e.g. a data point the company has stopped
+     * giving: =IFERROR(U185/T185-1,0) is -100% for a blank U185 and 0 for a blank T185. The charts leave a gap there.
+     */
+    static boolean notReported(Cell c, double v) {
+        if (c == null || (v != 0 && v != -1) || c.getCellType() != Cell.CELL_TYPE_FORMULA) return false;
+        try {
+            String f = c.getCellFormula().replace(" ", "");
+            return RATIO.matcher(f).matches() && (v == 0 || f.endsWith("-1,0)"));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static Double num(Cell c, FormulaEvaluator ev) {

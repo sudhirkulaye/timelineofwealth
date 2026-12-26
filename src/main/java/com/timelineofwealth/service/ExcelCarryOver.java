@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  *    was customised (e.g. segment names typed over "Segment1") is matched by its position inside the block.
  *  - A row renamed in the template is matched through the alias list (row_aliases.properties: standard name = old
  *    name | old name; capitals do not matter); the template's name is kept then
- *    and the old name goes to column F.
+ *    and the old name goes to column AJ (outside the printed area).
  *  - Column F holds the company's own name of a row (column C / D: the generic name, the same for all peers). It is
  *    carried like any typed text, and columns E and F stay as wide as they were made.
  *  - Rows with typed numbers that find no place in the new workbook, or land by position on a history row with
@@ -61,8 +61,8 @@ public class ExcelCarryOver {
     /** template names that are meant to be typed over */
     private static final Pattern PLACEHOLDER = Pattern.compile("^(Segment|Geography|Subsidiary) ?\\d+$");
 
-    /** column F: the company's own name of the row */
-    private static final int OWN_NAME = 5;
+    /** column AJ, outside the printed B:V: the company's own name of the row */
+    private static final int OWN_NAME = 35;
 
     private final XSSFWorkbook oldWb, newWb;
     /** normalised old row name -> standard row name */
@@ -275,8 +275,6 @@ public class ExcelCarryOver {
         Layout lo = layout(os, oldEv), ln = layout(ns, newEv);
         Map<Integer, Integer> rows = rowMap(lo, ln);
         checkRows(os, lo, ln, rows);
-        for (int c = 4; c <= OWN_NAME; c++)                     // room for the generic name next to the company's name
-            if (os.getColumnWidth(c) > ns.getColumnWidth(c)) ns.setColumnWidth(c, os.getColumnWidth(c));
         Set<String> noCost = costGuard(ns, ln);
         for (Map.Entry<Integer, Integer> e : rows.entrySet()) {
             Row or = os.getRow(e.getKey());
@@ -312,7 +310,7 @@ public class ExcelCarryOver {
                         && !(keepTyped(lo.label.get(e.getKey())) && !isZero(oc));
                 copy(oc, nc_, templateWins);
             }
-            if (renamed.contains(e.getKey())) {                 // the old name is what the company calls it
+            if (renamed.contains(e.getKey()) && (os.getSheetName().equals("HistoricalData") || os.getSheetName().equals("ModelBFSI"))) {                 // the old name is what the company calls it
                 Cell own = target.getCell(OWN_NAME, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
                 if (own.getCellType() == Cell.CELL_TYPE_BLANK) own.setCellValue(lo.label.get(e.getKey()));
             }

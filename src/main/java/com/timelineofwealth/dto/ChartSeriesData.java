@@ -8,10 +8,10 @@ public class ChartSeriesData {
     private String label;
     private List<Double> values;
     private String chartType;
-    /** the company's own name of the row (column F of the workbook); label is the generic name used to compare peers */
+    /** the company's own name of the row (column AJ of the workbook); label is the generic name used to compare peers */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String ownName;
-    /** column G: "approx..." when the scope differs from the generic name */
+    /** column AN: "approx..." when the scope differs from the generic name */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String scopeNote;
 

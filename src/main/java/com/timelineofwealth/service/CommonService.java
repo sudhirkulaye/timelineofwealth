@@ -1268,11 +1268,11 @@ public class CommonService {
         return chartData;
     }
 
-    /** the company's own name (column F) and the scope note (column G) of a row, when typed */
+    /** the company's own name (column AJ) and the scope note (column AN) of a row, when typed: outside the printed B:V */
     private void ownNames(ChartSeriesData s, Sheet sheet, int row, FormulaEvaluator ev) {
         String[] v = new String[2];
         for (int k = 0; k < 2; k++) {
-            Cell c = cellAt(sheet, row, 5 + k);
+            Cell c = cellAt(sheet, row, k == 0 ? 35 : 39);
             if (c == null || c.getCellType() == Cell.CELL_TYPE_BLANK) continue;
             CellValue cv = null;
             try { cv = ev.evaluate(c); } catch (RuntimeException e) { logger.warn("{} {}: {}", sheet.getSheetName(), c.getAddress(), e.getMessage()); }
@@ -1458,7 +1458,7 @@ public class CommonService {
                     if (cell.getCellType() == Cell.CELL_TYPE_FORMULA && cell.getCachedFormulaResultType() == Cell.CELL_TYPE_NUMERIC) v = cell.getNumericCellValue();
                 }
             }
-            out.add(v);
+            out.add(v != null && StockFinancialsService.notReported(cell, v) ? null : v);
         }
         return out;
     }
@@ -1473,7 +1473,8 @@ public class CommonService {
             }
             CellValue evaluatedValue = evaluator.evaluate(valueCell);
             if (evaluatedValue != null && evaluatedValue.getCellType() == Cell.CELL_TYPE_NUMERIC) {
-                values.add(evaluatedValue.getNumberValue());
+                double v = evaluatedValue.getNumberValue();
+                values.add(StockFinancialsService.notReported(valueCell, v) ? null : v);
             } else {
                 values.add(null);
             }

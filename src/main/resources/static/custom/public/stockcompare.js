@@ -144,7 +144,7 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
     // A workbook chart holds one series (values) or several (series[], e.g. segments). With one stock every series
     // is drawn; with several stocks one series is compared at a time, picked from the list of series names.
     // The series name is the generic name shared by peers; own / note are the company's own name and scope note
-    // (workbook columns F, G). Several company lines under one generic name are added up (not growth or % rows).
+    // (workbook columns AJ, AN). Several company lines under one generic name are added up (not growth or % rows).
     function chartSeries(c) {
         if (c.series && c.series.length) return c.series.map(function (s) {
             return { name: s.label, values: s.values || [], own: s.ownName, note: s.scopeNote };
@@ -166,12 +166,14 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
         s.values.forEach(function (v, k) { var l = c.labels[off + k]; if (l != null) map[l] = v; });
         return labels.map(function (l) { return map[l] != null && isFinite(map[l]) ? map[l] : null; });
     }
-    /** total per period; blank while a line that has already started is not reported */
-    function addUp(arrays) {
+    /** total per period; blank while a line that has already started is not reported, unless its scope note says
+     *  "merged into ..." (its numbers are then in another line) */
+    function addUp(arrays, notes) {
         return arrays[0].map(function (_, i) {
             var sum = null, gap = false;
-            arrays.forEach(function (a) {
+            arrays.forEach(function (a, k) {
                 if (a[i] != null) sum = (sum || 0) + a[i];
+                else if (/merged into/i.test((notes || [])[k] || '')) return;
                 else if (a.slice(0, i).some(function (v) { return v != null; })) gap = true;
             });
             return gap ? null : sum;
@@ -233,7 +235,7 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
                         var approx = list.some(function (s) { return /^approx/i.test(s.note || ''); });
                         series.push({
                             name: x.st.ticker + (approx ? ' (approx)' : ''), color: idx, type: 'line',
-                            data: addUp(list.map(function (s) { return aligned(x.c, s, labels); }))
+                            data: addUp(list.map(function (s) { return aligned(x.c, s, labels); }), list.map(function (s) { return s.note; }))
                         });
                         return;
                     }
@@ -250,8 +252,9 @@ module.controller('StockCompareController', function($scope, $http, $filter, $wi
                 if (pct) series.forEach(function (s) { s.data = s.data.map(function (v) { return v == null ? null : v * 100; }); });
                 var fmt = pct ? function (v) { return TwChart.num(v, 1) + '%'; } : TwChart.auto;
                 series.forEach(function (s) {
-                    var v = lastOf(s.data);
-                    if (v != null) latest.push('<span style="color:' + P[s.color % P.length] + '">&#9679;</span> ' + escHtml(s.name) + ' <b>' + fmt(v) + '</b>');
+                    var v = lastOf(s.data), k = v == null ? -1 : s.data.lastIndexOf(v);
+                    var at = k >= 0 && k < labels.length - 1 ? ' (' + escHtml(periodLabel(labels[k])) + ')' : '';   // older than the newest period
+                    if (v != null) latest.push('<span style="color:' + P[s.color % P.length] + '">&#9679;</span> ' + escHtml(s.name) + ' <b>' + fmt(v) + '</b>' + at);
                 });
                 card.querySelector('.tw-latest').innerHTML = latest.length
                     ? 'Latest (' + escHtml(periodLabel(labels[labels.length - 1])) + '): ' + latest.join(' &#183; ') : 'No values';
